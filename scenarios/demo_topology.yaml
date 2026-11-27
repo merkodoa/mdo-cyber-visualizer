@@ -1,0 +1,95 @@
+# Demo cyber-physical dependency topology (synthetic data).
+# Layers follow the mission-dependency model (Equipment -> Service -> Information
+# -> Task -> Mission), extended with geolocated physical units.
+#
+# Edge semantics: "a depends_on b" means degradation of b propagates to a.
+# weight = degree of dependency in [0, 1] (used later for ATAS/TACS).
+
+scenario:
+  name: demo-satcom-logistics
+  description: SATCOM uplink and rail logistics node supporting a mechanised company
+
+nodes:
+  # --- Equipment layer (cyber / space assets) ---
+  - id: SAT-KA-01
+    layer: equipment
+    kind: satellite
+    label: "SATCOM satellite (Ka-band)"
+    geo: null                      # not geolocated on the tactical map
+  - id: SATCOM-GS-01
+    layer: equipment
+    kind: ground_station
+    label: "SATCOM ground station"
+    geo: {lat: 52.2530, lon: 20.8990}
+  - id: VSAT-1COY
+    layer: equipment
+    kind: vsat_terminal
+    label: "VSAT terminal 1 COY"
+    geo: {lat: 52.2297, lon: 21.0122}
+  - id: RAIL-SCADA-01
+    layer: equipment
+    kind: scada
+    label: "Rail node signalling SCADA"
+    geo: {lat: 52.2180, lon: 20.9650}
+
+  # --- Service layer ---
+  - id: SVC-C2-LINK
+    layer: service
+    kind: comms
+    label: "C2 data link (BLOS)"
+  - id: SVC-RAIL-OPS
+    layer: service
+    kind: logistics
+    label: "Rail transport operations"
+
+  # --- Information layer ---
+  - id: INFO-COP
+    layer: information
+    kind: data_flow
+    label: "COP updates to 1 COY"
+  - id: INFO-RESUPPLY
+    layer: information
+    kind: data_flow
+    label: "Resupply schedule"
+
+  # --- Task layer ---
+  - id: TASK-DEFEND-SECTOR
+    layer: task
+    label: "Defend sector BRAVO"
+    severity: 0.9                  # TSAS_t, commander-assigned
+  - id: TASK-RESUPPLY
+    layer: task
+    label: "Class V resupply by rail"
+    severity: 0.7
+
+  # --- Mission layer ---
+  - id: MSN-HOLD-LINE
+    layer: mission
+    label: "Hold defensive line"
+
+  # --- Physical (geolocated) units shown in TAK ---
+  - id: UNIT-1COY
+    layer: unit
+    label: "1 INF COY"
+    cot_type: a-f-G-U-C-I
+    geo: {lat: 52.2297, lon: 21.0122}
+  - id: UNIT-LOG-PLT
+    layer: unit
+    label: "Logistics PLT"
+    cot_type: a-f-G-U-S
+    geo: {lat: 52.2050, lon: 20.9800}
+
+edges:
+  - {from: SATCOM-GS-01, depends_on: SAT-KA-01, weight: 1.0}
+  - {from: VSAT-1COY, depends_on: SAT-KA-01, weight: 1.0}
+  - {from: SVC-C2-LINK, depends_on: SATCOM-GS-01, weight: 0.8}
+  - {from: SVC-C2-LINK, depends_on: VSAT-1COY, weight: 1.0}
+  - {from: SVC-RAIL-OPS, depends_on: RAIL-SCADA-01, weight: 0.9}
+  - {from: INFO-COP, depends_on: SVC-C2-LINK, weight: 1.0}
+  - {from: INFO-RESUPPLY, depends_on: SVC-RAIL-OPS, weight: 0.7}
+  - {from: TASK-DEFEND-SECTOR, depends_on: INFO-COP, weight: 0.8}
+  - {from: TASK-RESUPPLY, depends_on: INFO-RESUPPLY, weight: 0.9}
+  - {from: MSN-HOLD-LINE, depends_on: TASK-DEFEND-SECTOR, weight: 1.0}
+  - {from: MSN-HOLD-LINE, depends_on: TASK-RESUPPLY, weight: 0.6}
+  - {from: UNIT-1COY, depends_on: TASK-DEFEND-SECTOR, weight: 1.0}
+  - {from: UNIT-LOG-PLT, depends_on: TASK-RESUPPLY, weight: 1.0}

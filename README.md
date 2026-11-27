@@ -1,0 +1,35 @@
+# MDO Cyber Visualizer
+
+Middleware for an engineering thesis: it fuses (simulated) cyber and EW incidents with a
+cyber-physical dependency graph and broadcasts the result as Cursor on Target (CoT) to a
+TAK server, so that commanders see the impact on their units in a standard TAK client.
+
+```
+Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyTAK) -> OpenTAKServer -> WinTAK-CIV
+```
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `engine/cot.py` | CoT event builder (XML) |
+| `engine/hello_cot.py` | Phase 0 smoke test: sends demo markers to OTS |
+| `engine/topology.py` | Loads scenario YAML into a `networkx.DiGraph` |
+| `scenarios/` | Synthetic scenario topologies |
+| `iconset/` | Custom APP-6 style iconset (phase 4) |
+| `config/config.example.ini` | Connection settings template (copy to `config.ini`) |
+| `certs/` | Client certificates from OTS (git-ignored) |
+| `docs/SETUP.md` | Environment setup: OpenTAKServer + WinTAK-CIV |
+
+## Quick start (Windows, PowerShell)
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+Copy-Item config\config.example.ini config\config.ini
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python -m engine.hello_cot --dry-run
+.\.venv\Scripts\python -m engine.hello_cot --count 1
+```
+
+See [docs/SETUP.md](docs/SETUP.md) for the server and client setup.
