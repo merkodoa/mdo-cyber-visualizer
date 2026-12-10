@@ -30,7 +30,7 @@ def test_demo_events_are_valid_xml():
 
 def test_demo_topology_loads_and_propagates():
     g = load_topology(ROOT / "scenarios" / "demo_topology.yaml")
-    assert g.number_of_nodes() == 13
+    assert g.number_of_nodes() == 16
     # Losing the satellite should reach the infantry company, not the logistics platoon.
     assert impacted_units(g, "SAT-KA-01") == ["UNIT-1COY"]
     assert impacted_units(g, "RAIL-SCADA-01") == ["UNIT-LOG-PLT"]

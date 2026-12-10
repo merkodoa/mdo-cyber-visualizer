@@ -1,0 +1,58 @@
+# Reference scenario timeline (synthetic) for demo_topology.yaml.
+#
+# t        seconds from scenario start (alert timestamp = start + t); alerts are
+#          grouped by attack below and replayed sorted by t
+# alerts   fields follow engine/schemas/alert.schema.json; alert_id and timestamp
+#          are filled in by the loader when omitted
+# expected ground truth for the functional-correctness check (chapter 5):
+#          unit statuses that must hold at time t, computed with the noisy-OR
+#          propagation and default thresholds from config/engine.yaml
+#          (amber >= 0.3, red >= 0.7). Incidents expire ttl seconds after the
+#          last alert that renewed them.
+#
+# Story:
+#   10-60  adversary manipulates the unauthenticated ACM feedback of the SATCOM
+#          uplink (Salkield et al.), first lightly, then escalating at t=40
+#   60-90  DDoS against the rail node signalling SCADA (resupply)
+#   80-110 GNSS jamming in the 1 COY area
+#   noise  low-impact exfiltration alerts that must NOT change any status
+
+scenario: demo-satcom-logistics
+topology: demo_topology.yaml
+
+alerts:
+  # --- SATCOM uplink ACM manipulation (light) ---
+  - {t: 10, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.3, confidence: 0.7, ttl: 30, technique: "EX-0016"}
+  - {t: 20, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.3, confidence: 0.7, ttl: 30, technique: "EX-0016"}
+  - {t: 20, source: siem,       target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.25, confidence: 0.6, ttl: 30}
+  - {t: 30, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.3, confidence: 0.8, ttl: 30, technique: "EX-0016"}
+  # --- escalation ---
+  - {t: 40, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.6, confidence: 0.9, ttl: 30, technique: "EX-0016"}
+  - {t: 50, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.6, confidence: 0.9, ttl: 30, technique: "EX-0016"}
+  - {t: 60, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.6, confidence: 0.9, ttl: 30, technique: "EX-0016"}
+
+  # --- DDoS on rail signalling ---
+  - {t: 60, source: siem, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 30, technique: "T0814"}
+  - {t: 70, source: siem, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 30, technique: "T0814"}
+  - {t: 80, source: siem, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 30, technique: "T0814"}
+  - {t: 90, source: siem, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 30, technique: "T0814"}
+
+  # --- GNSS jamming (EW, with estimated effect area) ---
+  - {t: 80,  source: ew-sensor, target_asset: GNSS-RX-1COY, effect: JAMMING, severity: 0.8, confidence: 0.9, ttl: 30, geo: {lat: 52.2400, lon: 21.0500, radius_m: 5000}}
+  - {t: 95,  source: ew-sensor, target_asset: GNSS-RX-1COY, effect: JAMMING, severity: 0.8, confidence: 0.9, ttl: 30, geo: {lat: 52.2400, lon: 21.0500, radius_m: 5000}}
+  - {t: 110, source: ew-sensor, target_asset: GNSS-RX-1COY, effect: JAMMING, severity: 0.8, confidence: 0.9, ttl: 30, geo: {lat: 52.2400, lon: 21.0500, radius_m: 5000}}
+
+  # --- noise: low-impact exfiltration attempts ---
+  - {t: 15, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.3, confidence: 0.6, ttl: 60, technique: "T1041"}
+  - {t: 35, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.3, confidence: 0.6, ttl: 60, technique: "T1041"}
+  - {t: 55, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.3, confidence: 0.6, ttl: 60, technique: "T1041"}
+  - {t: 85, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.3, confidence: 0.6, ttl: 60, technique: "T1041"}
+
+expected:
+  - {t: 5,   statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # baseline
+  - {t: 30,  statuses: {UNIT-1COY: amber, UNIT-LOG-PLT: green}}   # d(1COY)=0.477
+  - {t: 50,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # d(1COY)=0.735
+  - {t: 75,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: amber}}   # d(LOG)=0.454
+  - {t: 100, statuses: {UNIT-1COY: amber, UNIT-LOG-PLT: amber}}   # ACM expired, jamming: d(1COY)=0.360
+  - {t: 130, statuses: {UNIT-1COY: amber, UNIT-LOG-PLT: green}}   # DDoS expired
+  - {t: 150, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # all incidents expired

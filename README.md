@@ -14,8 +14,14 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 |---|---|
 | `engine/cot.py` | CoT event builder (XML) |
 | `engine/hello_cot.py` | Phase 0 smoke test: sends demo markers to OTS |
-| `engine/topology.py` | Loads scenario YAML into a `networkx.DiGraph` |
-| `scenarios/` | Synthetic scenario topologies |
+| `engine/topology.py` | Loads and validates a topology YAML into a `networkx.DiGraph` |
+| `engine/model.py` | Domain contracts: `Layer`, `Status`, `EffectType`, `Alert`, `Incident`, `StatusChange` |
+| `engine/effects.py` | Effect taxonomy and direct-degradation rules |
+| `engine/alerts.py` + `engine/schemas/alert.schema.json` | Alert format (JSON Schema) and parser |
+| `engine/scenario.py` | Timeline loader: timed alerts + expected unit statuses |
+| `engine/config.py` + `config/engine.yaml` | Thresholds, hysteresis, TACS weights, heartbeat, symbology |
+| `engine/validate.py` | `python -m engine.validate scenarios/demo_timeline.yaml` |
+| `scenarios/` | Synthetic topologies and timelines |
 | `iconset/` | Custom APP-6 style iconset (phase 4) |
 | `config/config.example.ini` | Connection settings template (copy to `config.ini`) |
 | `certs/` | Client certificates from OTS (git-ignored) |

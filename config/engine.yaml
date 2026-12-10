@@ -1,0 +1,45 @@
+# Engine and symbology parameters (thesis chapter 3). Values marked "calibrate"
+# are initial values to be tuned during evaluation (chapter 5).
+
+propagation:
+  threshold_amber: 0.3       # theta_A, calibrate
+  threshold_red: 0.7         # theta_R, calibrate
+  hysteresis: 0.05           # delta: status improves only below threshold - delta
+  tacs_weights:              # TACS = TSAS * (w_atas*ATAS + w_tbs*TBS + w_vbs*VBS)
+    atas: 0.6
+    tbs: 0.2
+    vbs: 0.2
+
+ingestion:
+  correlation_window_s: 60   # alerts on the same (asset, effect) within this window merge
+  min_confidence: 0.2        # alerts below this confidence are logged but ignored
+
+dissemination:
+  heartbeat_s: 10            # re-send interval for displayed objects
+  stale_factor: 3            # CoT stale = heartbeat_s * stale_factor
+  priority_notify_top: 1     # how many top-ranked status changes also raise a notification
+
+symbology:
+  status_colours:            # RGB hex; converted to CoT signed ARGB
+    green: "#00C000"
+    amber: "#FFA500"
+    red: "#FF0000"
+  status_ring:
+    cot_type: u-d-c-c        # TODO(phase 4): verify drawing type in WinTAK
+    radius_m: 400
+    stroke_weight: 4
+  ew_area:
+    cot_type: u-d-c-c
+    fill_alpha: 0.25
+  iconset:
+    uuid: null               # set in phase 4 when the iconset Data Package is built
+    group: mdo-cyber
+  effect_icons:              # icon file per effect, inside the iconset group
+    DENIAL_OF_SERVICE: dos.png
+    JAMMING: jamming.png
+    ACM_MANIPULATION: acm.png
+    SPOOFING: spoofing.png
+    MALWARE_WIPER: wiper.png
+    DATA_MANIPULATION: data_manipulation.png
+    COMMAND_INJECTION: command_injection.png
+    EXFILTRATION: exfiltration.png

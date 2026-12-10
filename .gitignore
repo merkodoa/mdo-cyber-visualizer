@@ -18,3 +18,13 @@ certs/*
 .vscode/
 .idea/
 Thumbs.db
+
+# Generated iconset
+iconset/build/
+
+# Literature PDFs (copyrighted, not redistributed)
+Literature/
+
+# Thesis drafts and test screenshots (kept locally)
+docs/thesis/
+docs/screeny/

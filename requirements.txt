@@ -2,3 +2,5 @@ pytak[with-crypto,with-aiohttp]>=7.0
 networkx>=3.2
 PyYAML>=6.0
 pytest>=8.0
+jsonschema>=4.20
+matplotlib>=3.8   # thesis figures (docs/thesis/figures)

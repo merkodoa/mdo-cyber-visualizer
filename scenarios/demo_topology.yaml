@@ -3,33 +3,48 @@
 # -> Task -> Mission), extended with geolocated physical units.
 #
 # Edge semantics: "a depends_on b" means degradation of b propagates to a.
-# weight = degree of dependency in [0, 1] (used later for ATAS/TACS).
+# weight = degree of dependency in [0, 1] (used for propagation and ATAS/TACS).
+#
+# Node attributes: see engine/topology.py (layer, label, kind, geo, cot_type,
+# severity = TSAS_t for tasks, cvss = max CVSS of the asset for VBS_a).
 
 scenario:
   name: demo-satcom-logistics
-  description: SATCOM uplink and rail logistics node supporting a mechanised company
+  description: >
+    SATCOM uplink, GNSS and a rail logistics node supporting a mechanised
+    infantry company defending sector BRAVO near Warsaw.
 
 nodes:
-  # --- Equipment layer (cyber / space assets) ---
+  # --- Equipment layer (cyber / space / EW-exposed assets) ---
   - id: SAT-KA-01
     layer: equipment
     kind: satellite
     label: "SATCOM satellite (Ka-band)"
-    geo: null                      # not geolocated on the tactical map
+    cvss: 7.5                      # unauthenticated ACM return channel
+    # no geo: not shown directly, represented through its ground segment
   - id: SATCOM-GS-01
     layer: equipment
     kind: ground_station
     label: "SATCOM ground station"
+    cvss: 6.1
     geo: {lat: 52.2530, lon: 20.8990}
   - id: VSAT-1COY
     layer: equipment
     kind: vsat_terminal
     label: "VSAT terminal 1 COY"
+    cvss: 8.1                      # firmware exposed to wiper malware (cf. AcidRain)
+    geo: {lat: 52.2297, lon: 21.0122}
+  - id: GNSS-RX-1COY
+    layer: equipment
+    kind: gnss_receiver
+    label: "GNSS receivers 1 COY"
+    cvss: 5.3
     geo: {lat: 52.2297, lon: 21.0122}
   - id: RAIL-SCADA-01
     layer: equipment
     kind: scada
     label: "Rail node signalling SCADA"
+    cvss: 9.8
     geo: {lat: 52.2180, lon: 20.9650}
 
   # --- Service layer ---
@@ -37,6 +52,10 @@ nodes:
     layer: service
     kind: comms
     label: "C2 data link (BLOS)"
+  - id: SVC-PNT
+    layer: service
+    kind: pnt
+    label: "Positioning, navigation and timing"
   - id: SVC-RAIL-OPS
     layer: service
     kind: logistics
@@ -47,6 +66,10 @@ nodes:
     layer: information
     kind: data_flow
     label: "COP updates to 1 COY"
+  - id: INFO-BFT
+    layer: information
+    kind: data_flow
+    label: "Blue force tracking of 1 COY"
   - id: INFO-RESUPPLY
     layer: information
     kind: data_flow
@@ -80,14 +103,22 @@ nodes:
     geo: {lat: 52.2050, lon: 20.9800}
 
 edges:
+  # space / comms chain
   - {from: SATCOM-GS-01, depends_on: SAT-KA-01, weight: 1.0}
   - {from: VSAT-1COY, depends_on: SAT-KA-01, weight: 1.0}
   - {from: SVC-C2-LINK, depends_on: SATCOM-GS-01, weight: 0.8}
   - {from: SVC-C2-LINK, depends_on: VSAT-1COY, weight: 1.0}
-  - {from: SVC-RAIL-OPS, depends_on: RAIL-SCADA-01, weight: 0.9}
   - {from: INFO-COP, depends_on: SVC-C2-LINK, weight: 1.0}
+  - {from: INFO-BFT, depends_on: SVC-C2-LINK, weight: 0.7}
+  # PNT chain
+  - {from: SVC-PNT, depends_on: GNSS-RX-1COY, weight: 1.0}
+  - {from: INFO-BFT, depends_on: SVC-PNT, weight: 0.9}
+  # logistics chain
+  - {from: SVC-RAIL-OPS, depends_on: RAIL-SCADA-01, weight: 0.9}
   - {from: INFO-RESUPPLY, depends_on: SVC-RAIL-OPS, weight: 0.7}
+  # tasks, mission, units
   - {from: TASK-DEFEND-SECTOR, depends_on: INFO-COP, weight: 0.8}
+  - {from: TASK-DEFEND-SECTOR, depends_on: INFO-BFT, weight: 0.5}
   - {from: TASK-RESUPPLY, depends_on: INFO-RESUPPLY, weight: 0.9}
   - {from: MSN-HOLD-LINE, depends_on: TASK-DEFEND-SECTOR, weight: 1.0}
   - {from: MSN-HOLD-LINE, depends_on: TASK-RESUPPLY, weight: 0.6}
