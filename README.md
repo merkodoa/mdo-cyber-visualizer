@@ -23,6 +23,12 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 | `engine/propagation.py` | Fusion engine: noisy-OR propagation, status with hysteresis, root causes, TACS ranking |
 | `engine/indicators.py` | Mission-function indicators: capability, TTMI, restoration estimate, MFCR, data age |
 | `engine/assess.py` | Offline run against the ground truth: `python -m engine.assess scenarios/demo_timeline.yaml` |
+| `engine/ingest.py` | Validates raw alerts and correlates them into incidents (window, TTL, containment, resolution) |
+| `engine/simulator.py` | Alert source interface and scenario replay with an operational clock |
+| `engine/translator.py` | Maps state, incidents and indicators to CoT objects and GeoChat notifications |
+| `engine/main.py` | Live pipeline: heartbeat, change-driven sending, reconnection |
+| `engine/eventlog.py` | JSON Lines log of alerts, transitions and sent CoT messages (`logs/`) |
+| `engine/verify_cot.py` | Sends single rows of the CoT mapping table to check them in WinTAK |
 | `engine/validate.py` | `python -m engine.validate scenarios/demo_timeline.yaml` |
 | `scenarios/` | Synthetic topologies and timelines |
 | `iconset/` | Custom APP-6 style iconset (phase 4) |
@@ -39,6 +45,14 @@ Copy-Item config\config.example.ini config\config.ini
 .\.venv\Scripts\python -m pytest -q
 .\.venv\Scripts\python -m engine.hello_cot --dry-run
 .\.venv\Scripts\python -m engine.hello_cot --count 1
+```
+
+## Run the scenario
+
+```powershell
+.\.venv\Scripts\python -m engine.main scenarios/demo_timeline.yaml                  # live, Ctrl+C to stop
+.\.venv\Scripts\python -m engine.main scenarios/demo_timeline.yaml --hold-at 75     # freeze the picture at t = 75 s
+.\.venv\Scripts\python -m engine.main scenarios/demo_timeline.yaml --dry-run --hold-at 75   # print the CoT only
 ```
 
 See [docs/SETUP.md](docs/SETUP.md) for the server and client setup.

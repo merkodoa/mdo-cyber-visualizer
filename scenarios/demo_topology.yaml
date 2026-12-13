@@ -12,6 +12,7 @@
 
 scenario:
   name: demo-satcom-logistics
+  hq: {lat: 52.2450, lon: 21.0600}   # the mission-function view is shown next to it
   description: >
     SATCOM uplink, GNSS and a rail logistics node supporting a mechanised
     infantry company defending sector BRAVO near Warsaw.

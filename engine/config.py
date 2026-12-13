@@ -37,6 +37,7 @@ class EngineConfig:
     heartbeat_s: float
     stale_factor: float
     priority_notify_top: int
+    domain_callsigns: dict[str, tuple[str, ...]]
     status_colours: dict[Status, str]
     symbology: dict[str, Any]
     effect_icons: dict[EffectType, str]
@@ -83,6 +84,7 @@ def load_config(path: str | Path = DEFAULT_PATH) -> EngineConfig:
         heartbeat_s=float(dis["heartbeat_s"]),
         stale_factor=float(dis["stale_factor"]),
         priority_notify_top=int(dis["priority_notify_top"]),
+        domain_callsigns={k: tuple(v) for k, v in (dis.get("domain_callsigns") or {}).items()},
         status_colours=colours,
         symbology=sym,
         effect_icons=icons,

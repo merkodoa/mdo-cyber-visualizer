@@ -10,7 +10,7 @@ from typing import Any
 
 import jsonschema
 
-from engine.model import Alert, EffectType, GeoArea
+from engine.model import Alert, AlertState, EffectType, GeoArea
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "alert.schema.json"
 
@@ -54,6 +54,7 @@ def parse_alert(data: dict[str, Any]) -> Alert:
         ttl=int(data["ttl"]),
         technique=data.get("technique"),
         geo=GeoArea(geo["lat"], geo["lon"], float(geo.get("radius_m", 0.0))) if geo else None,
+        state=AlertState(data.get("state", "open")),
     )
 
 
@@ -69,6 +70,8 @@ def alert_to_dict(alert: Alert) -> dict[str, Any]:
         "confidence": alert.confidence,
         "ttl": alert.ttl,
     }
+    if alert.state is not AlertState.OPEN:
+        out["state"] = alert.state.value
     if alert.technique:
         out["technique"] = alert.technique
     if alert.geo:

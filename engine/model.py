@@ -47,6 +47,14 @@ class EffectType(str, Enum):
     EXFILTRATION = "EXFILTRATION"
 
 
+class AlertState(str, Enum):
+    """Incident phase reported by an alert (Table: alert-schema)."""
+
+    OPEN = "open"
+    CONTAINED = "contained"
+    RESOLVED = "resolved"
+
+
 @dataclass(frozen=True)
 class GeoArea:
     lat: float
@@ -68,6 +76,7 @@ class Alert:
     ttl: int
     technique: str | None = None
     geo: GeoArea | None = None
+    state: AlertState = AlertState.OPEN
 
 
 @dataclass
@@ -84,6 +93,7 @@ class Incident:
     alert_ids: list[str] = field(default_factory=list)
     technique: str | None = None
     geo: GeoArea | None = None
+    state: AlertState = AlertState.OPEN
 
     @property
     def key(self) -> tuple[str, EffectType]:

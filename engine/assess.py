@@ -18,34 +18,11 @@ from typing import Iterable
 
 from engine.config import DEFAULT_PATH, load_config
 from engine.indicators import FunctionIndicators, IndicatorEngine, MissionPicture
-from engine.model import Alert, Incident
+from engine.ingest import Ingestor
 from engine.propagation import FusionEngine, FusionState
 from engine.scenario import Scenario, load_scenario
 
 START = dt.datetime(2026, 12, 1, 13, 15, tzinfo=dt.timezone.utc)  # time of the thesis example
-
-
-def merge_alerts(alerts: Iterable[Alert]) -> list[Incident]:
-    """Merge renewing alerts on the same asset and effect into incidents.
-
-    Minimal version for offline runs; the correlation window and the confidence
-    filter (FR4) belong to the ingestion component (phase 3).
-    """
-    incidents: list[Incident] = []
-    current: dict[tuple, Incident] = {}
-    for a in sorted(alerts, key=lambda a: a.timestamp):
-        expires = a.timestamp + dt.timedelta(seconds=a.ttl)
-        i = current.get((a.target_asset, a.effect))
-        if i is not None and a.timestamp < i.expires_at:
-            i.severity, i.confidence = max(i.severity, a.severity), max(i.confidence, a.confidence)
-            i.last_seen, i.expires_at = a.timestamp, max(i.expires_at, expires)
-            i.alert_ids.append(a.alert_id)
-        else:
-            i = Incident(a.target_asset, a.effect, a.severity, a.confidence, a.timestamp, a.timestamp,
-                         expires, [a.alert_id], a.technique, a.geo)
-            current[i.key] = i
-            incidents.append(i)
-    return incidents
 
 
 def replay(sc: Scenario, cfg, times: Iterable[float]):
@@ -54,13 +31,16 @@ def replay(sc: Scenario, cfg, times: Iterable[float]):
     The engine is updated at every alert and expiry in between, as it would be live,
     because hysteresis makes the status depend on its history.
     """
+    ingestor = Ingestor(sc.topology, cfg)
     fusion = FusionEngine(sc.topology, cfg)
     indicators = IndicatorEngine(sc.topology, sc.h_hour, cfg.hysteresis)
-    wanted = set(times)
+    wanted, pending = set(times), list(sc.alerts)
     steps = wanted | {a.t for a in sc.alerts} | {a.t + a.alert.ttl for a in sc.alerts}
     for t in sorted(s for s in steps if s <= max(wanted, default=0.0)):
         now = sc.start + dt.timedelta(seconds=t)
-        state = fusion.update(merge_alerts(a.alert for a in sc.alerts if a.t <= t), now)
+        while pending and pending[0].t <= t:
+            ingestor.accept(pending.pop(0).alert)
+        state = fusion.update(ingestor.active(now), now)
         picture = indicators.update(state)
         if t in wanted:
             yield t, state, picture

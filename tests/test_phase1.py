@@ -112,7 +112,7 @@ def test_invalid_topology_rejected(topo_data, mutation):
 def test_demo_scenario_loads():
     start = dt.datetime(2026, 12, 3, 12, tzinfo=dt.timezone.utc)
     sc = load_scenario(TIMELINE, start=start)
-    assert len(sc.alerts) == 18
+    assert len(sc.alerts) == 24
     assert [a.t for a in sc.alerts] == sorted(a.t for a in sc.alerts)
     assert sc.alerts[0].alert.timestamp == start + dt.timedelta(seconds=10)
     assert len({a.alert.alert_id for a in sc.alerts}) == len(sc.alerts)

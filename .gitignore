@@ -19,6 +19,9 @@ certs/*
 .idea/
 Thumbs.db
 
+# Event logs of engine runs
+logs/
+
 # Generated iconset
 iconset/build/
 

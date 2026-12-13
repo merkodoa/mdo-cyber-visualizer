@@ -19,11 +19,10 @@ import argparse
 import asyncio
 import datetime as dt
 import sys
-import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from engine.cot import cot_time
+from engine.cot import add_circle, add_line, chat_event, delete_event, new_event, presence_event
 from engine.hello_cot import DEFAULT_CONFIG, load_config
 from engine.iconset import ICON_TYPE, iconset_path
 
@@ -46,6 +45,7 @@ COLOURS = {
 }
 EW_FILL = argb(64, 255, 0, 0)   # semi-transparent red
 LINE = argb(255, 255, 255, 0)   # yellow dependency line
+DRAWING_HAE = 200.0             # above the terrain, see new_event in engine/cot.py
 
 SENDER_UID = "MDO-ENGINE"
 SENDER_CALLSIGN = "MDO ENGINE"
@@ -58,16 +58,8 @@ class Ctx:
 
 
 def _event(ctx: Ctx, uid: str, cot_type: str, lat: float, lon: float,
-           stale: int | None = None, how: str = "m-g") -> tuple[ET.Element, ET.Element]:
-    stale_s = ctx.stale if stale is None else stale
-    event = ET.Element("event", {
-        "version": "2.0", "uid": uid, "type": cot_type, "how": how,
-        "time": cot_time(ctx.now), "start": cot_time(ctx.now),
-        "stale": cot_time(ctx.now + dt.timedelta(seconds=stale_s)),
-    })
-    ET.SubElement(event, "point", {"lat": f"{lat:.6f}", "lon": f"{lon:.6f}",
-                                   "hae": "0.0", "ce": "10.0", "le": "10.0"})
-    return event, ET.SubElement(event, "detail")
+           stale: int | None = None, how: str = "m-g", hae: float = 0.0) -> tuple[ET.Element, ET.Element]:
+    return new_event(uid, cot_type, lat, lon, ctx.now, ctx.stale if stale is None else stale, how, hae)
 
 
 def _contact(detail: ET.Element, callsign: str) -> None:
@@ -78,47 +70,16 @@ def _remarks(detail: ET.Element, text: str) -> None:
     ET.SubElement(detail, "remarks").text = text
 
 
-def _kml_colour(signed_argb: int) -> str:
-    """ARGB signed int -> colour string for the KmlStyle inside <shape>.
-
-    Standard KML uses aabbggrr, but WinTAK-CIV reads this value as aarrggbb:
-    with aabbggrr, red rendered blue and amber light blue (checked 2026-12-10).
-    """
-    return f"{signed_argb & 0xFFFFFFFF:08x}"
-
-
 def presence(ctx: Ctx) -> ET.Element:
-    """Identify the engine to OTS before sending anything else.
-
-    OpenTAKServer treats the first CoT with a <contact> on a TCP connection as the
-    client's own position report: it registers that uid as an EUD and, when the
-    connection closes, broadcasts a disconnect for it. Without this message the
-    first test object of every run would be taken for the client itself.
-    """
-    event, detail = _event(ctx, SENDER_UID, "a-f-G-U-C", HQ[0], HQ[1] - 0.01, how="h-g-i-g-o")
-    ET.SubElement(detail, "takv", {"device": "MDO engine", "platform": "MDO-CyberVis",
-                                   "os": "Windows", "version": "0.1"})
-    ET.SubElement(detail, "contact", {"callsign": SENDER_CALLSIGN, "endpoint": "*:-1:stcp"})
-    _remarks(detail, "MDO cyber-visualisation engine (sender of the test messages).")
-    return event
+    """Identify the engine to OTS before sending anything else (see presence_event)."""
+    return presence_event(SENDER_UID, SENDER_CALLSIGN, HQ[0], HQ[1] - 0.01, ctx.now, ctx.stale,
+                          "MDO cyber-visualisation engine (sender of the test messages).")
 
 
 def _circle(ctx: Ctx, uid: str, centre: tuple[float, float], radius_m: float, callsign: str,
             stroke: int, fill: int | None = None) -> ET.Element:
-    event, detail = _event(ctx, uid, "u-d-c-c", *centre)
-    fill_value = 0 if fill is None else fill  # 0 = fully transparent
-    shape = ET.SubElement(detail, "shape")
-    ET.SubElement(shape, "ellipse", {"major": f"{radius_m:.1f}", "minor": f"{radius_m:.1f}", "angle": "360"})
-    # Same colours as a KML style, the way ATAK itself encodes drawn circles.
-    style_link = ET.SubElement(shape, "link", {"uid": f"{uid}.Style", "type": "b-x-KmlStyle", "relation": "p-c"})
-    style = ET.SubElement(style_link, "Style")
-    line_style = ET.SubElement(style, "LineStyle")
-    ET.SubElement(line_style, "color").text = _kml_colour(stroke)
-    ET.SubElement(line_style, "width").text = "4.0"
-    ET.SubElement(ET.SubElement(style, "PolyStyle"), "color").text = _kml_colour(fill_value)
-    ET.SubElement(detail, "strokeColor", {"value": str(stroke)})
-    ET.SubElement(detail, "strokeWeight", {"value": "4.0"})
-    ET.SubElement(detail, "fillColor", {"value": str(fill_value)})
+    event, detail = _event(ctx, uid, "u-d-c-c", *centre, hae=DRAWING_HAE)
+    add_circle(detail, uid, radius_m, stroke, fill or 0)
     _contact(detail, callsign)
     ET.SubElement(detail, "labels_on", {"value": "true"})
     return event
@@ -177,11 +138,8 @@ def row_link(ctx: Ctx) -> list[ET.Element]:
     unit = row_unit(ctx)[0]
     ET.SubElement(unit.find("detail"), "link", {"uid": "VERIFY-SATCOM-GS", "type": "a-f-G-I", "relation": "p-p"})
     # Variant B: explicit polyline drawing between asset and unit.
-    line, detail = _event(ctx, "VERIFY-DEPENDENCY-LINE", "u-d-f", *ASSET)
-    for lat, lon in (ASSET, UNIT):
-        ET.SubElement(detail, "link", {"point": f"{lat:.6f},{lon:.6f}"})
-    ET.SubElement(detail, "strokeColor", {"value": str(LINE)})
-    ET.SubElement(detail, "strokeWeight", {"value": "3.0"})
+    line, detail = _event(ctx, "VERIFY-DEPENDENCY-LINE", "u-d-f", *ASSET, hae=DRAWING_HAE)
+    add_line(detail, (ASSET, UNIT), DRAWING_HAE, LINE)
     _contact(detail, "DEPENDS ON")
     ET.SubElement(detail, "labels_on", {"value": "false"})
     _remarks(detail, "Row 6B: dependency drawn as a polyline (asset -> unit).")
@@ -210,26 +168,9 @@ def row_mfcr(ctx: Ctx) -> list[ET.Element]:
 
 
 def row_chat(ctx: Ctx) -> list[ET.Element]:
-    message_id = str(uuid.uuid4())
-    room = "All Chat Rooms"
-    event = ET.Element("event", {
-        "version": "2.0", "uid": f"GeoChat.{SENDER_UID}.{room}.{message_id}", "type": "b-t-f",
-        "how": "h-g-i-g-o", "time": cot_time(ctx.now), "start": cot_time(ctx.now),
-        "stale": cot_time(ctx.now + dt.timedelta(days=1)),
-    })
-    ET.SubElement(event, "point", {"lat": "0.0", "lon": "0.0", "hae": "9999999.0",
-                                   "ce": "9999999.0", "le": "9999999.0"})
-    detail = ET.SubElement(event, "detail")
-    chat = ET.SubElement(detail, "__chat", {
-        "parent": "RootContactGroup", "groupOwner": "false", "messageId": message_id,
-        "chatroom": room, "id": room, "senderCallsign": SENDER_CALLSIGN,
-    })
-    ET.SubElement(chat, "chatgrp", {"uid0": SENDER_UID, "uid1": room, "id": room})
-    ET.SubElement(detail, "link", {"uid": SENDER_UID, "type": "a-f-G-U-C", "relation": "p-p"})
-    ET.SubElement(detail, "remarks", {"source": f"BAO.F.ATAK.{SENDER_UID}", "to": room,
-                                      "time": cot_time(ctx.now)}).text = (
-        "1 of 4 mission functions below threshold; MF1 C2 link: impact in 45 min, restoration est. 15:15")
-    return [event]
+    return [chat_event(SENDER_UID, SENDER_CALLSIGN,
+                       "1 of 4 mission functions below threshold; MF1 C2 link: impact in 45 min, "
+                       "restoration est. 15:15", ctx.now)]
 
 
 def row_stale(ctx: Ctx) -> list[ET.Element]:
@@ -240,11 +181,7 @@ def row_stale(ctx: Ctx) -> list[ET.Element]:
 
 
 def row_delete(ctx: Ctx) -> list[ET.Element]:
-    """Remove an object from the clients' maps instead of waiting for it to go stale."""
-    event, detail = _event(ctx, str(uuid.uuid4()), "t-x-d-d", 0.0, 0.0, stale=20, how="h-g-i-g-o")
-    ET.SubElement(detail, "link", {"uid": ctx.target, "relation": "none", "type": "none"})
-    ET.SubElement(detail, "__forcedelete")
-    return [event]
+    return [delete_event(ctx.target, ctx.now)]
 
 
 def row_dest(ctx: Ctx) -> list[ET.Element]:

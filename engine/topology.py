@@ -11,6 +11,7 @@ Node attributes (see scenarios/demo_topology.yaml):
   cot_type  required for units (e.g. a-f-G-U-C-I)
   severity  TSAS_t in [0, 1] - tasks only (default 0.5)
   cvss      max CVSS score in [0, 10] - equipment only, used for VBS_a (optional)
+  (scenario.hq {lat, lon}, optional, is the position of the mission-function view)
   mission_function  marks a service, information or task node as a mission function:
             {id, name, min_capability, domain, workaround (optional)} and either
             continuous: true or decision_points: [{label, start_min, end_min}],
@@ -120,7 +121,11 @@ def _validate_node(node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def build_topology(data: dict[str, Any], name: str = "topology") -> nx.DiGraph:
-    g = nx.DiGraph(name=data.get("scenario", {}).get("name", name))
+    scenario = data.get("scenario", {})
+    g = nx.DiGraph(name=scenario.get("name", name))
+    if scenario.get("hq") is not None:
+        _check_geo("scenario.hq", scenario["hq"])
+        g.graph["hq"] = scenario["hq"]
 
     for node in data.get("nodes", []):
         node_id, attrs = _validate_node(node)

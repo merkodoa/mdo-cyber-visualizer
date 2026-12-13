@@ -9,7 +9,7 @@ import networkx as nx
 import pytest
 import yaml
 
-from engine.assess import START, main as assess_main, merge_alerts, replay
+from engine.assess import START, main as assess_main, replay
 from engine.config import load_config
 from engine.effects import EFFECTS
 from engine.indicators import IndicatorEngine, next_decision_point
@@ -266,17 +266,6 @@ def test_scenario_matches_ground_truth():
     expected = {c.t: c.statuses for c in sc.expected}
     got = {t: {u: s.statuses[u] for u in expected[t]} for t, s, _ in replay(sc, CFG, expected)}
     assert got == expected
-
-
-def test_merge_alerts_renews_and_splits():
-    sc = load_scenario(TIMELINE, start=START)
-    incidents = merge_alerts(a.alert for a in sc.alerts)
-    assert len(incidents) == 4  # 18 alerts
-    acm = next(i for i in incidents if i.effect is EffectType.ACM_MANIPULATION)
-    assert (acm.severity, len(acm.alert_ids)) == (0.6, 7)
-    late = copy.copy(sc.alerts[0].alert)
-    object.__setattr__(late, "timestamp", START + 60 * MIN)
-    assert len(merge_alerts([*(a.alert for a in sc.alerts), late])) == 5
 
 
 def test_assess_cli(capsys):

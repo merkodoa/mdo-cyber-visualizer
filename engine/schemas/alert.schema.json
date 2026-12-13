@@ -17,6 +17,7 @@
     },
     "severity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Estimated intensity of the effect"},
     "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "Confidence of detection"},
+    "state": {"type": "string", "enum": ["open", "contained", "resolved"], "description": "Incident phase, default open"},
     "technique": {"type": "string", "description": "ATT&CK / SPARTA technique id, e.g. T1498 or REC-0001"},
     "geo": {
       "type": "object",
