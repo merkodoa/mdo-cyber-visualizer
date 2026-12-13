@@ -20,6 +20,9 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 | `engine/alerts.py` + `engine/schemas/alert.schema.json` | Alert format (JSON Schema) and parser |
 | `engine/scenario.py` | Timeline loader: timed alerts + expected unit statuses |
 | `engine/config.py` + `config/engine.yaml` | Thresholds, hysteresis, TACS weights, heartbeat, symbology |
+| `engine/propagation.py` | Fusion engine: noisy-OR propagation, status with hysteresis, root causes, TACS ranking |
+| `engine/indicators.py` | Mission-function indicators: capability, TTMI, restoration estimate, MFCR, data age |
+| `engine/assess.py` | Offline run against the ground truth: `python -m engine.assess scenarios/demo_timeline.yaml` |
 | `engine/validate.py` | `python -m engine.validate scenarios/demo_timeline.yaml` |
 | `scenarios/` | Synthetic topologies and timelines |
 | `iconset/` | Custom APP-6 style iconset (phase 4) |

@@ -7,6 +7,8 @@
 #
 # Node attributes: see engine/topology.py (layer, label, kind, geo, cot_type,
 # severity = TSAS_t for tasks, cvss = max CVSS of the asset for VBS_a).
+# mission_function: set by the commander during planning; decision points are
+# in minutes after H-hour (12:00 in the thesis, Table mission-functions).
 
 scenario:
   name: demo-satcom-logistics
@@ -52,10 +54,26 @@ nodes:
     layer: service
     kind: comms
     label: "C2 data link (BLOS)"
+    mission_function:
+      id: MF1
+      name: C2 LINK
+      min_capability: 0.6
+      domain: land
+      workaround: "HF radio for voice and short reports"
+      decision_points:
+        - {label: "coordination of resupply", start_min: 120}
   - id: SVC-PNT
     layer: service
     kind: pnt
     label: "Positioning, navigation and timing"
+    mission_function:
+      id: MF3
+      name: PNT
+      min_capability: 0.8
+      domain: space
+      workaround: "map and compass, inertial navigation"
+      decision_points:
+        - {label: "company movement", start_min: 0}
   - id: SVC-RAIL-OPS
     layer: service
     kind: logistics
@@ -70,6 +88,13 @@ nodes:
     layer: information
     kind: data_flow
     label: "Blue force tracking of 1 COY"
+    mission_function:
+      id: MF4
+      name: BFT
+      min_capability: 0.5
+      domain: land
+      workaround: "position reports by voice"
+      continuous: true
   - id: INFO-RESUPPLY
     layer: information
     kind: data_flow
@@ -84,6 +109,14 @@ nodes:
     layer: task
     label: "Class V resupply by rail"
     severity: 0.7
+    mission_function:
+      id: MF2
+      name: RESUPPLY
+      min_capability: 0.7
+      domain: logistics
+      workaround: "road convoy"
+      decision_points:
+        - {label: "resupply window", start_min: 120, end_min: 180}
 
   # --- Mission layer ---
   - id: MSN-HOLD-LINE

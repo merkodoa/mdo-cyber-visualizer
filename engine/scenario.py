@@ -36,6 +36,7 @@ class Scenario:
     name: str
     topology: nx.DiGraph
     start: dt.datetime
+    h_hour: dt.datetime  # reference time of the decision points
     alerts: list[TimedAlert] = field(default_factory=list)
     expected: list[Checkpoint] = field(default_factory=list)
 
@@ -54,7 +55,8 @@ def load_scenario(path: str | Path, start: dt.datetime | None = None) -> Scenari
         raise ScenarioError(f"{path.name}: missing 'topology'")
     topology = load_topology(path.parent / data["topology"])
     start = (start or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
-    scenario = Scenario(name=name, topology=topology, start=start)
+    h_hour = start - dt.timedelta(minutes=float(data.get("starts_at_h_plus_min", 0)))
+    scenario = Scenario(name=name, topology=topology, start=start, h_hour=h_hour)
 
     # Alerts may be grouped by attack in the file; they are replayed sorted by t
     # (stable sort keeps file order for equal t).

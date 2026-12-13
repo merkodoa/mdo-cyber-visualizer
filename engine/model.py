@@ -91,6 +91,29 @@ class Incident:
 
 
 @dataclass(frozen=True)
+class DecisionPoint:
+    """Moment or window at which a mission function is needed, in minutes after H-hour."""
+
+    label: str
+    start_min: float
+    end_min: float
+
+
+@dataclass(frozen=True)
+class MissionFunction:
+    """Commander-defined properties of a mission-function node (Table: mission-functions)."""
+
+    id: str  # short id shown on the label, e.g. MF1
+    name: str  # short name shown on the label, e.g. C2 LINK
+    node_id: str  # dependency-graph node that realises the function
+    min_capability: float  # c_min in (0, 1]
+    domain: str  # responsible domain (FR17)
+    decision_points: tuple[DecisionPoint, ...] = ()
+    continuous: bool = False  # needed all the time, so the impact is immediate
+    workaround: str | None = None
+
+
+@dataclass(frozen=True)
 class StatusChange:
     """Emitted by the fusion engine only when a node's status actually changes."""
 

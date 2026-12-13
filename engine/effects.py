@@ -11,12 +11,15 @@ from typing import Callable
 
 from engine.model import EffectType
 
+HOUR = 3600.0
+
 
 @dataclass(frozen=True)
 class EffectProfile:
     label: str  # short human-readable name used in CoT remarks
     affects: tuple[str, ...]  # subset of {"availability", "integrity", "confidentiality", "safety"}
     direct: Callable[[float, float], float]  # (severity, confidence) -> direct degradation d0
+    restoration_s: float | None  # default restoration time r(e), synthetic; None = no estimate
 
 
 def _severity(s: float, c: float) -> float:
@@ -28,14 +31,14 @@ def _severity_x_confidence(s: float, c: float) -> float:
 
 
 EFFECTS: dict[EffectType, EffectProfile] = {
-    EffectType.DENIAL_OF_SERVICE: EffectProfile("Denial of service", ("availability",), _severity),
-    EffectType.JAMMING: EffectProfile("RF jamming", ("availability",), _severity),
-    EffectType.ACM_MANIPULATION: EffectProfile("ACM feedback manipulation", ("availability",), _severity),
-    EffectType.SPOOFING: EffectProfile("Spoofing", ("integrity",), _severity_x_confidence),
-    EffectType.MALWARE_WIPER: EffectProfile("Wiper malware", ("availability",), lambda s, c: 1.0),
-    EffectType.DATA_MANIPULATION: EffectProfile("Data manipulation", ("integrity",), _severity_x_confidence),
-    EffectType.COMMAND_INJECTION: EffectProfile("Command injection", ("integrity", "safety"), _severity),
-    EffectType.EXFILTRATION: EffectProfile("Data exfiltration", ("confidentiality",), lambda s, c: 0.2 * s),
+    EffectType.DENIAL_OF_SERVICE: EffectProfile("Denial of service", ("availability",), _severity, 1 * HOUR),
+    EffectType.JAMMING: EffectProfile("RF jamming", ("availability",), _severity, 0.5 * HOUR),
+    EffectType.ACM_MANIPULATION: EffectProfile("ACM feedback manipulation", ("availability",), _severity, 2 * HOUR),
+    EffectType.SPOOFING: EffectProfile("Spoofing", ("integrity",), _severity_x_confidence, 1 * HOUR),
+    EffectType.MALWARE_WIPER: EffectProfile("Wiper malware", ("availability",), lambda s, c: 1.0, 24 * HOUR),
+    EffectType.DATA_MANIPULATION: EffectProfile("Data manipulation", ("integrity",), _severity_x_confidence, 4 * HOUR),
+    EffectType.COMMAND_INJECTION: EffectProfile("Command injection", ("integrity", "safety"), _severity, 4 * HOUR),
+    EffectType.EXFILTRATION: EffectProfile("Data exfiltration", ("confidentiality",), lambda s, c: 0.2 * s, None),
 }
 
 

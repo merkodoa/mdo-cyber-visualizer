@@ -11,6 +11,10 @@ Node attributes (see scenarios/demo_topology.yaml):
   cot_type  required for units (e.g. a-f-G-U-C-I)
   severity  TSAS_t in [0, 1] - tasks only (default 0.5)
   cvss      max CVSS score in [0, 10] - equipment only, used for VBS_a (optional)
+  mission_function  marks a service, information or task node as a mission function:
+            {id, name, min_capability, domain, workaround (optional)} and either
+            continuous: true or decision_points: [{label, start_min, end_min}],
+            in minutes after H-hour (end_min defaults to start_min)
 """
 
 from __future__ import annotations
@@ -21,10 +25,11 @@ from typing import Any
 import networkx as nx
 import yaml
 
-from engine.model import Layer
+from engine.model import DecisionPoint, Layer, MissionFunction
 
 VALID_LAYERS = {layer.value for layer in Layer}
 GEO_ALLOWED = {Layer.UNIT.value, Layer.EQUIPMENT.value}
+FUNCTION_LAYERS = {Layer.SERVICE.value, Layer.INFORMATION.value, Layer.TASK.value}
 
 
 class TopologyError(ValueError):
@@ -36,6 +41,41 @@ def _check_geo(node_id: str, geo: Any) -> None:
         raise TopologyError(f"node {node_id}: geo must be a mapping with lat and lon")
     if not (-90 <= float(geo["lat"]) <= 90 and -180 <= float(geo["lon"]) <= 180):
         raise TopologyError(f"node {node_id}: geo out of range {geo}")
+
+
+def _parse_function(node_id: str, layer: str, raw: Any) -> MissionFunction:
+    where = f"node {node_id}: mission_function"
+    if layer not in FUNCTION_LAYERS:
+        raise TopologyError(f"{where} is only valid for service, information and task nodes")
+    if not isinstance(raw, dict):
+        raise TopologyError(f"{where} must be a mapping")
+    unknown = set(raw) - {"id", "name", "min_capability", "domain", "workaround", "continuous", "decision_points"}
+    if unknown:
+        raise TopologyError(f"{where}: unknown fields {sorted(unknown)}")
+    for key in ("id", "name", "min_capability", "domain"):
+        if raw.get(key) in (None, ""):
+            raise TopologyError(f"{where}: missing {key}")
+    c_min = float(raw["min_capability"])
+    if not 0.0 < c_min <= 1.0:
+        raise TopologyError(f"{where}: min_capability {c_min} outside (0, 1]")
+
+    points = []
+    for p in raw.get("decision_points") or []:
+        if not p.get("label") or "start_min" not in p:
+            raise TopologyError(f"{where}: a decision point needs label and start_min")
+        start = float(p["start_min"])
+        end = float(p.get("end_min", start))
+        if end < start:
+            raise TopologyError(f"{where}: decision point {p['label']!r} ends before it starts")
+        points.append(DecisionPoint(p["label"], start, end))
+    continuous = raw.get("continuous", False) is True
+    if continuous == bool(points):
+        raise TopologyError(f"{where}: give either continuous: true or decision_points")
+    return MissionFunction(
+        id=raw["id"], name=raw["name"], node_id=node_id, min_capability=c_min, domain=raw["domain"],
+        decision_points=tuple(sorted(points, key=lambda p: p.start_min)),
+        continuous=continuous, workaround=raw.get("workaround"),
+    )
 
 
 def _validate_node(node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -73,6 +113,9 @@ def _validate_node(node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             raise TopologyError(f"node {node_id}: cvss is only valid for equipment")
         if not 0.0 <= float(attrs["cvss"]) <= 10.0:
             raise TopologyError(f"node {node_id}: cvss {attrs['cvss']} outside [0, 10]")
+
+    if "mission_function" in attrs:
+        attrs["mission_function"] = _parse_function(node_id, layer, attrs["mission_function"])
     return node_id, attrs
 
 
@@ -84,6 +127,10 @@ def build_topology(data: dict[str, Any], name: str = "topology") -> nx.DiGraph:
         if node_id in g:
             raise TopologyError(f"duplicate node id {node_id!r}")
         g.add_node(node_id, **attrs)
+
+    ids = [f.id for f in mission_functions(g)]
+    if len(ids) != len(set(ids)):
+        raise TopologyError(f"duplicate mission function id in {sorted(ids)}")
 
     for edge in data.get("edges", []):
         dependent, dependency = edge.get("from"), edge.get("depends_on")
@@ -108,6 +155,12 @@ def load_topology(path: str | Path) -> nx.DiGraph:
     path = Path(path)
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return build_topology(data, name=path.stem)
+
+
+def mission_functions(g: nx.DiGraph) -> list[MissionFunction]:
+    """Mission functions defined in the topology, ordered by id."""
+    found = [d["mission_function"] for _, d in g.nodes(data=True) if "mission_function" in d]
+    return sorted(found, key=lambda f: f.id)
 
 
 def impacted_units(g: nx.DiGraph, compromised: str) -> list[str]:
