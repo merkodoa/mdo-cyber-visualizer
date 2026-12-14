@@ -8,7 +8,7 @@ Narzędzia w repozytorium:
 
 | Plik | Do czego |
 |---|---|
-| `engine/iconset.py` | buduje iconset (`iconset/build/MDO-iconset.zip`) z trzema ikonami testowymi |
+| `engine/iconset.py` | buduje iconset (`iconset/build/MDO-effects.zip`) z 18 ikonami |
 | `engine/verify_cot.py` | wysyła jeden wiersz tabeli na raz (`--row …`) |
 | `engine/hello_cot.py` | test połączenia z serwerem |
 
@@ -63,33 +63,20 @@ Na mapie w okolicy Warszawy powinny pojawić się: `SATCOM GS-01`, `1 INF COY`, 
 .\.venv\Scripts\python -m engine.iconset
 ```
 
-Powstaje `iconset\build\MDO-iconset.zip` (oraz luźne pliki PNG w tym samym folderze – możesz je otworzyć i obejrzeć).
-Zawartość ZIP-a:
+Powstają `iconset\build\MDO-effects.zip` (iconset) i `MDO-effects-DP.zip` (ten sam iconset w paczce danych).
+Zestaw ma po dwie ikony na każdy z 8 efektów (pełna ramka = potwierdzony, przerywana = podejrzewany)
+oraz ikony funkcji misji i MFCR; można je obejrzeć w `iconset\icons`.
 
-```
-iconset.xml
-MDO/incident.png            pomarańczowy romb   – incydent
-MDO/mission_function.png    niebieski kwadrat   – funkcja misji
-MDO/mfcr.png                fioletowe koło      – podsumowanie MFCR
-```
-
-Komunikaty CoT wskazują ikonę ścieżką `6f1c2a4e-8b7d-4c3e-9a51-2d0e7f3b9c11/MDO/incident.png` (UID iconsetu / grupa / plik).
-Ikony są tymczasowe – później możesz podmienić PNG na docelowe, zostawiając te same nazwy plików.
+Komunikaty CoT wskazują ikonę ścieżką `UID iconsetu / grupa / plik`, np. `…/MDO/acm.png`.
 
 ## Krok 5 – Zaimportuj iconset do WinTAK
 
-1. W WinTAK otwórz zakładkę **Import** (na dole prawego panelu) i wskaż `iconset\build\MDO-iconset.zip`
-   (WinTAK zwykle przyjmuje też przeciągnięcie pliku ZIP na mapę).
-2. WinTAK nie ma osobnego „Iconset Managera”: kliknij na wstążce **Punkty**, rozwiń listę u góry panelu
-   (domyślnie „Znaczniki”) i sprawdź, że na końcu jest **MDO Cyber** z trzema ikonami
-   (pomarańczowy romb, fioletowe koło, niebieski kwadrat).
-3. **Jeśli iconset się nie zaimportował albo ikony później się nie pokazują**, zbuduj go w drugim wariancie
-   (nazwy ikon z folderem) i zaimportuj ponownie:
+1. W WinTAK: menu ☰ → **Import** → **Importuj pliki** → `iconset\build\MDO-effects-DP.zip`.
+   Panel Import powinien pokazać dwa zielone wpisy: *Zestaw Ikon* i *Paczka danych*.
+2. Sprawdź wszystkie ikony naraz na mapie:
    ```powershell
-   .\.venv\Scripts\python -m engine.iconset --name-style path
+   .\.venv\Scripts\python -m engine.verify_cot --row icons --stale 60
    ```
-   Jeśli nadal nie działa: utwórz w WinTAK/ATAK dowolny własny iconset, wyeksportuj go i porównaj jego `iconset.xml`
-   z naszym – zapisz różnicę (to też jest wynik do pracy).
 
 ## Krok 6 – Wysyłaj wiersze tabeli po jednym
 
@@ -186,7 +173,7 @@ To też jest wynik (odpowiedź na RQ2: co da się przekazać w ograniczeniach Co
 | etykieta MF obcięta / za długa | krótszy zapis, np. `MF1 35/60 45m`, a reszta w remarks |
 | okrąg (`u-d-c-c`) się nie wyświetla | znacznik z kolorową ikoną statusu zamiast okręgu |
 | kolor okręgu się nie zmienia | wysłać nowy obiekt (nowy `uid`) i usuwać stary krótkim `stale` |
-| własna ikona się nie pokazuje | sprawdź import iconsetu (krok 5), wariant `--name-style path` |
+| własna ikona się nie pokazuje | sprawdź import iconsetu (krok 5) |
 | GeoChat nie dochodzi | powiadomienie jako znacznik z etykietą przy HQ |
 | `<link>` w jednostce nic nie rysuje | zostaw tylko linię `u-d-f` (wariant B) |
 

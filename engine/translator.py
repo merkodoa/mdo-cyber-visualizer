@@ -17,7 +17,7 @@ import networkx as nx
 from engine.config import EngineConfig, rgb_to_cot_argb
 from engine.cot import add_circle, add_line, new_event
 from engine.effects import EFFECTS, direct_degradation
-from engine.iconset import ICON_TYPE, ICONS, iconset_path
+from engine.iconset import ICON_TYPE, iconset_path, suspected
 from engine.indicators import FunctionIndicators, MissionPicture
 from engine.model import AlertState, Incident, Layer, Status
 from engine.propagation import FusionState
@@ -26,8 +26,10 @@ Position = tuple[float, float]
 
 STATUS_TEXT = {Status.GREEN: "FULLY CAPABLE", Status.AMBER: "DEGRADED", Status.RED: "NON-OPERATIONAL"}
 LINE_COLOUR = rgb_to_cot_argb("#FFFF00")
-ROW_DEG = 0.006  # spacing of the mission-function column and of stacked incident markers
-COLUMN_DEG = 0.02  # distance of the column from the headquarters
+# Distances in degrees; icons and labels stay apart down to a map scale of about 2 km per 130 px.
+ROW_DEG = 0.0095  # spacing of the mission-function column and of stacked incident markers
+INCIDENT_DEG = 0.0115  # first incident marker above its asset
+COLUMN_DEG = 0.055  # distance of the column from the headquarters
 
 
 @dataclass(frozen=True)
@@ -187,15 +189,17 @@ class Translator:
                 yield CotObject(proxy, "asset", "a-f-G-I", pos, label,
                                 f"Supports: {', '.join(self.g.nodes[u]['label'] for u in self._dependent_units(proxy))}.")
             row = stacked[proxy] = stacked.get(proxy, 0) + 1
+            confirmed = i.confidence >= float(self.cfg.symbology["confirmed_confidence"]) - 1e-9
             icon = self.cfg.effect_icons[i.effect]
             phase = "Contained, not yet restored. " if i.state is AlertState.CONTAINED else ""
             technique = f" Technique {i.technique}." if i.technique else ""
-            yield CotObject(uid, "incident", ICON_TYPE, (pos[0] + 0.004 + (row - 1) * ROW_DEG, pos[1] + ROW_DEG),
+            yield CotObject(uid, "incident", ICON_TYPE, (pos[0] + INCIDENT_DEG + (row - 1) * ROW_DEG, pos[1]),
                             effect.upper(),
-                            f"{effect} on {self.g.nodes[i.asset]['label']} ({i.asset}). {phase}"
+                            f"{'Confirmed' if confirmed else 'Suspected'}: {effect} on "
+                            f"{self.g.nodes[i.asset]['label']} ({i.asset}). {phase}"
                             f"Severity {i.severity:g}, confidence {i.confidence:g}.{technique} "
                             f"Since {self._time(i.first_seen)}. {self._as_of(i.last_seen)}",
-                            icon=icon if icon in ICONS else "incident.png")
+                            icon=icon if confirmed else suspected(icon))
             for u in self._dependent_units(i.asset):
                 if state.statuses[u] is Status.GREEN or i.asset not in state.causes[u] or self._position(u) == pos:
                     continue

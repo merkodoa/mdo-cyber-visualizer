@@ -1,12 +1,13 @@
-"""Build the custom TAK iconset (Data Package ZIP) used by the CoT mapping tests.
+"""Package the custom TAK iconset (thesis section Custom Iconset).
 
-The icons are simple placeholder glyphs drawn without external libraries,
-so the iconset can be rebuilt anywhere. Replace the PNGs with final artwork
-later; keep the file names so the CoT messages stay valid.
+The icons in iconset/icons are rendered by iconset/build_icons.mjs and committed;
+this module only packs them, without external libraries.
 
-Usage:
-    python -m engine.iconset                    # -> iconset/build/MDO-iconset.zip
-    python -m engine.iconset --name-style path  # icon names include the group folder
+    python -m engine.iconset
+
+writes two archives to iconset/build:
+    MDO-effects.zip       the iconset itself, for a manual import in WinTAK
+    MDO-effects-DP.zip    the same iconset wrapped in a Data Package, for upload to the TAK server
 
 CoT messages refer to an icon as  <usericon iconsetpath="UID/GROUP/file.png"/>.
 """
@@ -14,21 +15,24 @@ CoT messages refer to an icon as  <usericon iconsetpath="UID/GROUP/file.png"/>.
 from __future__ import annotations
 
 import argparse
-import struct
 import zipfile
-import zlib
 from pathlib import Path
 
-ICONSET_UID = "6f1c2a4e-8b7d-4c3e-9a51-2d0e7f3b9c11"
-ICONSET_NAME = "MDO Cyber"
+# The UID identifies the content: change it whenever the set of icons changes,
+# because clients keep an iconset they already have.
+ICONSET_UID = "b0c4a1d2-5e36-4f7a-8d19-73c2e6a90f54"
+PACKAGE_UID = "5d7f9b1e-2c48-4a60-9b3e-16f0a8d4c72b"
+ICONSET_NAME = "MDO Cyber Effects"
 ICONSET_GROUP = "MDO"
 ICON_TYPE = "a-u-G"  # CoT type used for markers that carry a custom icon
 
 ROOT = Path(__file__).resolve().parent.parent
+ICON_DIR = ROOT / "iconset" / "icons"
 BUILD_DIR = ROOT / "iconset" / "build"
 
-SIZE = 64
-RGBA = tuple[int, int, int, int]
+ICONS = tuple(sorted(p.name for p in ICON_DIR.glob("*.png")))
+
+ZIP_TIME = (2026, 1, 1, 0, 0, 0)  # constant, so that the same icons give the same archive
 
 
 def iconset_path(file_name: str) -> str:
@@ -36,83 +40,62 @@ def iconset_path(file_name: str) -> str:
     return f"{ICONSET_UID}/{ICONSET_GROUP}/{file_name}"
 
 
-def _png(pixels: list[list[RGBA]]) -> bytes:
-    height, width = len(pixels), len(pixels[0])
-    raw = b"".join(b"\x00" + b"".join(bytes(p) for p in row) for row in pixels)
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)  # 8-bit RGBA
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+def suspected(file_name: str) -> str:
+    """Variant of an effect icon with a dashed frame: dos.png -> dos_suspected.png."""
+    return file_name.removesuffix(".png") + "_suspected.png"
 
 
-def _draw(inside, fill: RGBA, border: RGBA, border_width: float = 3.0) -> bytes:
-    """Rasterise a shape given as inside(x, y) -> distance-to-edge (>0 inside)."""
-    clear: RGBA = (0, 0, 0, 0)
-    pixels = []
-    for y in range(SIZE):
-        row = []
-        for x in range(SIZE):
-            d = inside(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2)
-            row.append(clear if d < 0 else border if d < border_width else fill)
-        pixels.append(row)
-    return _png(pixels)
-
-
-def _diamond(x: float, y: float) -> float:  # incident: amber diamond
-    return (SIZE / 2 - 2) - (abs(x) + abs(y))
-
-
-def _square(x: float, y: float) -> float:  # mission function: blue square
-    return (SIZE / 2 - 4) - max(abs(x), abs(y))
-
-
-def _circle(x: float, y: float) -> float:  # MFCR summary: purple circle
-    return (SIZE / 2 - 3) - (x * x + y * y) ** 0.5
-
-
-ICONS = {
-    "incident.png": (_diamond, (255, 165, 0, 255), (0, 0, 0, 255)),
-    "mission_function.png": (_square, (40, 110, 220, 255), (255, 255, 255, 255)),
-    "mfcr.png": (_circle, (130, 60, 190, 255), (255, 255, 255, 255)),
-}
-
-
-def iconset_xml(name_style: str) -> str:
+def iconset_xml() -> str:
     lines = [
         "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>",
         f'<iconset version="1" name="{ICONSET_NAME}" default_group="{ICONSET_GROUP}" '
         f'uid="{ICONSET_UID}" skip_resize="false">',
+        *(f'  <icon name="{name}" type2525b="{ICON_TYPE}"/>' for name in ICONS),
+        "</iconset>",
     ]
-    for file_name in ICONS:
-        name = f"{ICONSET_GROUP}/{file_name}" if name_style == "path" else file_name
-        lines.append(f'  <icon name="{name}" type2525b="{ICON_TYPE}"/>')
-    lines.append("</iconset>")
     return "\n".join(lines) + "\n"
 
 
-def build(name_style: str = "file") -> Path:
+def manifest_xml(entry: str) -> str:
+    return f"""<MissionPackageManifest version="2">
+  <Configuration>
+    <Parameter name="uid" value="{PACKAGE_UID}"/>
+    <Parameter name="name" value="{ICONSET_NAME}"/>
+  </Configuration>
+  <Contents>
+    <Content ignore="false" zipEntry="{entry}"/>
+  </Contents>
+</MissionPackageManifest>
+"""
+
+
+def _zip(path: Path, files: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(path, "w") as zf:
+        for name, data in files.items():
+            info = zipfile.ZipInfo(name, ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, data)
+    return path
+
+
+def build() -> tuple[Path, Path]:
+    """Write the iconset and the Data Package that contains it."""
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    out = BUILD_DIR / "MDO-iconset.zip"
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("iconset.xml", iconset_xml(name_style))
-        for file_name, (shape, fill, border) in ICONS.items():
-            png = _draw(shape, fill, border)
-            zf.writestr(f"{ICONSET_GROUP}/{file_name}", png)
-            (BUILD_DIR / file_name).write_bytes(png)  # loose copies for a quick visual check
-    return out
+    iconset = _zip(BUILD_DIR / "MDO-effects.zip", {
+        "iconset.xml": iconset_xml().encode(),
+        **{f"{ICONSET_GROUP}/{name}": (ICON_DIR / name).read_bytes() for name in ICONS},
+    })
+    entry = f"iconset/{iconset.name}"
+    package = _zip(BUILD_DIR / "MDO-effects-DP.zip", {
+        "MANIFEST/manifest.xml": manifest_xml(entry).encode(), entry: iconset.read_bytes()})
+    return iconset, package
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--name-style", choices=["file", "path"], default="file",
-                    help="'file': <icon name=\"incident.png\">; 'path': <icon name=\"MDO/incident.png\">")
-    args = ap.parse_args()
-    out = build(args.name_style)
-    print(f"[+] iconset written: {out}")
-    print(f"    uid   = {ICONSET_UID}")
-    print(f"    usage = <usericon iconsetpath=\"{iconset_path('incident.png')}\"/>")
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    iconset, package = build()
+    print(f"[+] {len(ICONS)} icons, iconset uid {ICONSET_UID}")
+    print(f"    manual import: {iconset}\n    TAK server:    {package}")
 
 
 if __name__ == "__main__":

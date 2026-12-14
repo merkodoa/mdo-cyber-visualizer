@@ -1,0 +1,8 @@
+{
+  "name": "mdo-iconset",
+  "private": true,
+  "description": "Renders the MDO Cyber icons; only needed when the artwork changes",
+  "type": "module",
+  "scripts": { "build": "node build_icons.mjs" },
+  "dependencies": { "@resvg/resvg-js": "2.6.2", "milsymbol": "3.0.6" }
+}

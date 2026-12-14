@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from engine.iconset import ICONS, suspected
 from engine.model import EffectType, Status
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config" / "engine.yaml"
@@ -73,6 +74,12 @@ def load_config(path: str | Path = DEFAULT_PATH) -> EngineConfig:
     missing = set(EffectType) - set(icons)
     if missing:
         raise ConfigError(f"effect_icons missing for: {sorted(e.value for e in missing)}")
+
+    unknown = {n for f in icons.values() for n in (f, suspected(f))} - set(ICONS)
+    if unknown:
+        raise ConfigError(f"effect_icons not in the iconset: {sorted(unknown)}")
+    if not 0.0 <= float(sym["confirmed_confidence"]) <= 1.0:
+        raise ConfigError("confirmed_confidence must be in [0, 1]")
 
     cfg = EngineConfig(
         threshold_amber=amber,

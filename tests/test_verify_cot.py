@@ -54,12 +54,12 @@ def test_dest_row_addresses_callsign():
 def test_icon_paths_point_into_iconset():
     event = ET.fromstring(build_messages("incident", ctx())[0])
     path = event.find("detail/usericon").get("iconsetpath")
-    assert path == f"{iconset.ICONSET_UID}/{iconset.ICONSET_GROUP}/incident.png"
+    assert path == f"{iconset.ICONSET_UID}/{iconset.ICONSET_GROUP}/acm.png"
 
 
 def test_iconset_zip_layout(tmp_path, monkeypatch):
     monkeypatch.setattr(iconset, "BUILD_DIR", tmp_path)
-    out = iconset.build()
+    out, package = iconset.build()
     with zipfile.ZipFile(out) as zf:
         names = set(zf.namelist())
         assert "iconset.xml" in names
@@ -68,6 +68,17 @@ def test_iconset_zip_layout(tmp_path, monkeypatch):
             assert zf.read(f"{iconset.ICONSET_GROUP}/{icon}").startswith(b"\x89PNG")
         xml = ET.fromstring(zf.read("iconset.xml"))
         assert xml.get("uid") == iconset.ICONSET_UID
+        assert [i.get("name") for i in xml.findall("icon")] == list(iconset.ICONS)
+    with zipfile.ZipFile(package) as zf:
+        manifest = ET.fromstring(zf.read("MANIFEST/manifest.xml"))
+        assert zf.read(manifest.find("Contents/Content").get("zipEntry")) == out.read_bytes()
+    assert iconset.build()[1].read_bytes() == package.read_bytes()  # same icons, same archive
+
+
+def test_every_effect_has_both_icon_variants():
+    from engine.config import load_config
+    for icon in load_config().effect_icons.values():
+        assert {icon, iconset.suspected(icon)} <= set(iconset.ICONS)
 
 
 def test_circle_has_transparent_fill_and_kml_style():

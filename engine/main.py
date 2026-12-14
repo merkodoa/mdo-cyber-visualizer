@@ -142,6 +142,10 @@ def replay(pipeline: Pipeline, sc: Scenario, until: float) -> list[Message]:
     return messages
 
 
+class ConnectionConfigError(RuntimeError):
+    """The connection cannot work with these settings, so retrying is useless."""
+
+
 class TakLink:
     """Connection to the TAK server with automatic reconnection (NFR6).
 
@@ -179,9 +183,12 @@ class TakLink:
         while True:
             writer = None
             try:
-                reader, writer = await pytak.protocol_factory(self.config)
+                try:
+                    reader, writer = await pytak.protocol_factory(self.config)
+                except (SyntaxError, ValueError) as exc:  # PyTAK: bad URL, missing or wrong certificate
+                    raise ConnectionConfigError(str(exc.__cause__ or exc)) from exc
                 await self._write(writer, self._presence())
-                await asyncio.sleep(1.0)  # OTS opens its message channel only after the presence
+                await self._accepted(reader)
                 delay, self.connected = 1.0, True
                 self._note("connected")
                 self.ready.set()
@@ -196,6 +203,21 @@ class TakLink:
             self._queue = self._only_chat()
             await asyncio.sleep(delay)
             delay = min(delay * 2, 10.0)
+
+    @staticmethod
+    async def _accepted(reader, wait_s: float = 1.0) -> None:
+        """Wait until the server can take messages.
+
+        OTS opens its message channel only after the presence. With TLS 1.3 a server also
+        refuses a client certificate only after the handshake has finished on this side.
+        """
+        try:
+            async with asyncio.timeout(wait_s):
+                while await reader.read(65536):
+                    pass
+        except TimeoutError:
+            return
+        raise EOFError("server closed the connection")
 
     async def _serve(self, reader, writer) -> None:
         async def read() -> None:
@@ -239,7 +261,7 @@ class TakLink:
         self.log.write("connection", state=state, **fields)
         if state != self._last_note:  # repeated failures are only logged
             print("[+] connected" if state == "connected" else
-                  f"[!] no connection to {self.config['COT_URL']}, retrying", flush=True)
+                  f"[!] no connection to {self.config['COT_URL']} ({fields.get('error')}), retrying", flush=True)
         self._last_note = state
 
 
@@ -353,6 +375,9 @@ def main(argv: list[str] | None = None) -> int:
         asyncio.run(start_run())
     except KeyboardInterrupt:
         print("[i] stopped")
+    except ConnectionConfigError as exc:
+        print(f"[x] {connection['COT_URL']}: {exc}", file=sys.stderr)
+        return 1
     finally:
         log.close()
     return 0

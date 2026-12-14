@@ -18,7 +18,7 @@ dissemination:
   heartbeat_s: 10            # re-send interval for displayed objects
   stale_factor: 3            # CoT stale = heartbeat_s * stale_factor
   priority_notify_top: 1     # changes of units that support the N most critical tasks raise a GeoChat message
-  domain_callsigns: {}       # FR17: TAK callsigns per responsible domain, e.g. {logistics: [LOG-1]}
+  domain_callsigns: {logistics: [LOG-1]}      # FR17: TAK callsigns per responsible domain, e.g. {logistics: [LOG-1]}
 
 symbology:
   status_colours:            # RGB hex; converted to CoT signed ARGB
@@ -33,10 +33,8 @@ symbology:
   ew_area:
     cot_type: u-d-c-c
     fill_alpha: 0.25
-  iconset:
-    uuid: null               # set in phase 4 when the iconset Data Package is built
-    group: mdo-cyber
-  effect_icons:              # icon file per effect, inside the iconset group
+  confirmed_confidence: 0.8  # incidents below it get the "suspected" icon (dashed frame); calibrate
+  effect_icons:              # icon file per effect in iconset/icons; <name>_suspected.png is its dashed variant
     DENIAL_OF_SERVICE: dos.png
     JAMMING: jamming.png
     ACM_MANIPULATION: acm.png

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from engine.cot import add_circle, add_line, chat_event, delete_event, new_event, presence_event
 from engine.hello_cot import DEFAULT_CONFIG, load_config
-from engine.iconset import ICON_TYPE, iconset_path
+from engine.iconset import ICON_TYPE, ICONS, iconset_path
 
 # Positions of the test picture (around Warsaw, same area as hello_cot).
 UNIT = (52.2297, 21.0122)        # 1 INF COY
@@ -123,7 +123,7 @@ def row_asset(ctx: Ctx) -> list[ET.Element]:
 
 def row_incident(ctx: Ctx) -> list[ET.Element]:
     pos = (ASSET[0] + 0.004, ASSET[1] + 0.006)
-    return [_icon_marker(ctx, "VERIFY-INCIDENT-ACM", pos, "incident.png", "ACM MANIPULATION",
+    return [_icon_marker(ctx, "VERIFY-INCIDENT-ACM", pos, "acm.png", "ACM MANIPULATION",
                          "Row 4: active incident with a custom icon. Confidence 0.9. As of 13:15.")]
 
 
@@ -195,11 +195,19 @@ def row_dest(ctx: Ctx) -> list[ET.Element]:
     return [event]
 
 
+def row_icons(ctx: Ctx) -> list[ET.Element]:
+    """Every icon of the iconset in a grid, to check that the client has it."""
+    return [_icon_marker(ctx, f"VERIFY-ICON-{name}", (HQ[0] - 0.012 * (n // 6), HQ[1] - 0.2 + 0.03 * (n % 6)),
+                         name, name.removesuffix(".png"), "Icon of the MDO iconset.")
+            for n, name in enumerate(ICONS)]
+
+
 ROWS = {
     "unit": (row_unit, "1  Unit with native symbol"),
     "status": (row_status, "2  Status ring around the unit (+ long remarks, row 8)"),
     "asset": (row_asset, "3  Physical asset (proxy)"),
     "incident": (row_incident, "4  Incident marker with custom icon"),
+    "icons": (row_icons, "4b Every icon of the iconset"),
     "ew-area": (row_ew_area, "5  EW effect area with fill"),
     "link": (row_link, "6  Dependency: <link> in unit + polyline"),
     "mf": (row_mf, "7  Mission-function markers (label with capability and TTMI)"),

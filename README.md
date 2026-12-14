@@ -31,10 +31,14 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 | `engine/verify_cot.py` | Sends single rows of the CoT mapping table to check them in WinTAK |
 | `engine/validate.py` | `python -m engine.validate scenarios/demo_timeline.yaml` |
 | `scenarios/` | Synthetic topologies and timelines |
-| `iconset/` | Custom APP-6 style iconset (phase 4) |
+| `engine/iconset.py` | Packs the iconset: `python -m engine.iconset` |
+| `engine/listen.py` | Test client: shows what one TLS user receives |
+| `iconset/` | Custom APP-6 style icons: 8 effects, confirmed (solid frame) and suspected (dashed) |
+| `tools/ots_setup.py` | Creates groups, users and certificates in OpenTAKServer |
 | `config/config.example.ini` | Connection settings template (copy to `config.ini`) |
 | `certs/` | Client certificates from OTS (git-ignored) |
-| `docs/SETUP.md` | Environment setup: OpenTAKServer + WinTAK-CIV |
+| `docs/TLS.md` | Target configuration: TLS, groups, iconset (in Polish) |
+| `docs/WERYFIKACJA_COT_WINTAK.md` | Verification of the CoT mapping in WinTAK (in Polish) |
 
 ## Quick start (Windows, PowerShell)
 
@@ -55,4 +59,4 @@ Copy-Item config\config.example.ini config\config.ini
 .\.venv\Scripts\python -m engine.main scenarios/demo_timeline.yaml --dry-run --hold-at 75   # print the CoT only
 ```
 
-See [docs/SETUP.md](docs/SETUP.md) for the server and client setup.
+See [docs/TLS.md](docs/TLS.md) for the server and client setup with TLS.

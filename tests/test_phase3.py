@@ -24,7 +24,7 @@ from engine.translator import percent
 ROOT = Path(__file__).resolve().parent.parent
 TOPOLOGY = ROOT / "scenarios" / "demo_topology.yaml"
 TIMELINE = ROOT / "scenarios" / "demo_timeline.yaml"
-CFG = load_config()
+CFG = replace(load_config(), domain_callsigns={})  # independent of the local TAK callsigns
 SEC = dt.timedelta(seconds=1)
 
 
