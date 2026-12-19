@@ -1,0 +1,36 @@
+# Evaluation scenario 3 (synthetic): destructive attacks with long restoration.
+#
+# Story (H-hour 12:00, t=0 is 13:30):
+#   10-     wiper malware on the 1 COY VSAT terminal (cf. AcidRain, Viasat 2022). The
+#           terminal's NMS reports it unreachable every 5 s until the end. A wiper destroys
+#           the device (degradation 1) and the estimate is 24 h: the C2 link is gone for the
+#           rest of the operation and only the workaround (HF radio) remains.
+#   60-120  command injection into the rail signalling SCADA, reported by the ICS IDS every
+#           2 s. Estimate 4 h. Contained at 130, resolved at 150.
+#   noise   low-impact exfiltration alerts
+#
+# Effects: MALWARE_WIPER (24 h), COMMAND_INJECTION (4 h), EXFILTRATION.
+
+scenario: eval-wiper-injection
+topology: demo_topology.yaml
+starts_at_h_plus_min: 90
+
+alerts:
+  # --- wiper on the VSAT terminal ---
+  - {t: 10, every: 5, until: 180, source: vsat-nms, target_asset: VSAT-1COY, effect: MALWARE_WIPER, severity: 1.0, confidence: 0.95, ttl: 30, technique: "T0809"}
+
+  # --- command injection into rail signalling ---
+  - {t: 60, every: 2, until: 120, source: ics-ids, target_asset: RAIL-SCADA-01, effect: COMMAND_INJECTION, severity: 0.7, confidence: 0.85, ttl: 15, technique: "T0821"}
+  - {t: 130, source: soc, target_asset: RAIL-SCADA-01, effect: COMMAND_INJECTION, severity: 0.7, confidence: 0.85, ttl: 15, state: contained}
+  - {t: 150, source: soc, target_asset: RAIL-SCADA-01, effect: COMMAND_INJECTION, severity: 0.7, confidence: 0.85, ttl: 15, state: resolved}
+
+  # --- noise ---
+  - {t: 5, every: 15, until: 185, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.2, confidence: 0.5, ttl: 60, technique: "T1041"}
+
+expected:
+  - {t: 5,   statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # baseline
+  - {t: 30,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # wiper d0=1: C2 link 1, d(1COY)=1-0.2*0.65=0.870
+  - {t: 90,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: amber}}   # injection d0=0.7: d(LOG)=0.9*0.7*0.9*0.7=0.397
+  - {t: 140, statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: amber}}   # contained at 130, active until 145
+  - {t: 160, statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # injection resolved at 150
+  - {t: 185, statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # end: the wiper is still active

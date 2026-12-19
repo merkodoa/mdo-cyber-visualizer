@@ -6,7 +6,7 @@ Usage:
     python -m engine.main scenarios/demo_timeline.yaml --hold-at 75    # stop the scenario at t = 75 s
     python -m engine.main scenarios/demo_timeline.yaml --hold-at 75 --dry-run   # print the CoT, send nothing
 
-The displayed times follow the scenario (it starts at 13:15); with --real-time the
+The displayed times follow the scenario (H-hour 12:00, the reference scenario starts at 13:15); with --real-time the
 scenario starts now and H-hour is moved accordingly. On exit all objects are removed
 from the map; if the program fails, they expire after the stale time (NFR5).
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.alerts import alert_to_dict
-from engine.assess import START
+from engine.assess import H_HOUR
 from engine.config import DEFAULT_PATH, EngineConfig, load_config
 from engine.cot import chat_event, delete_event, presence_event
 from engine.eventlog import EventLog
@@ -349,8 +349,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--exit and --hold-at cannot be combined")
 
     cfg = load_config(args.config)
-    start, tz = (utc_now(), utc_now().astimezone().tzinfo) if args.real_time else (START, dt.timezone.utc)
-    sc = load_scenario(args.timeline, start=start)
+    if args.real_time:
+        tz, sc = utc_now().astimezone().tzinfo, load_scenario(args.timeline, start=utc_now())
+    else:
+        tz, sc = dt.timezone.utc, load_scenario(args.timeline, h_hour=H_HOUR)
 
     if args.dry_run:
         pipeline = Pipeline(sc, cfg, EventLog(), tz)

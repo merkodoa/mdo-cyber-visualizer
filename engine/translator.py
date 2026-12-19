@@ -99,7 +99,12 @@ class Translator:
         return next(iter(equipment or dependants), None)
 
     def _time(self, t: dt.datetime | None) -> str:
-        return f"{t.astimezone(self.tz):%H:%M}" if t else "-"
+        """Time of day; a later day than H-hour is marked, e.g. 13:30 +1d for a 24 h estimate."""
+        if t is None:
+            return "-"
+        local = t.astimezone(self.tz)
+        days = (local.date() - self.h_hour.astimezone(self.tz).date()).days
+        return f"{local:%H:%M}" + (f" +{days}d" if days > 0 else "")
 
     def _as_of(self, t: dt.datetime | None) -> str:
         return f"As of {self._time(t)}." if t else "No incident reported."
@@ -136,8 +141,10 @@ class Translator:
     def _restoration(self, r: FunctionIndicators) -> str:
         if r.restoration_at is None:
             return ""
-        late = " (after it is needed)" if r.late and not r.function.continuous else ""
-        return f"Restoration est. {self._time(r.restoration_at)}{late}."
+        when = ""
+        if r.ttmi is not None and not r.function.continuous:  # below the minimum and needed later
+            when = " (after it is needed)" if r.late else " (before it is needed)"
+        return f"Restoration est. {self._time(r.restoration_at)}{when}."
 
     # --- objects -----------------------------------------------------------
 

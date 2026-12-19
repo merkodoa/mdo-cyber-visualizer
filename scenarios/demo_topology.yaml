@@ -49,6 +49,12 @@ nodes:
     label: "Rail node signalling SCADA"
     cvss: 9.8
     geo: {lat: 52.2180, lon: 20.9650}
+  - id: LOG-DB-01
+    layer: equipment
+    kind: database
+    label: "Logistics management system"
+    cvss: 8.8                      # web application with write access to the resupply plan
+    geo: {lat: 52.1930, lon: 20.9550}
 
   # --- Service layer ---
   - id: SVC-C2-LINK
@@ -150,6 +156,7 @@ edges:
   # logistics chain
   - {from: SVC-RAIL-OPS, depends_on: RAIL-SCADA-01, weight: 0.9}
   - {from: INFO-RESUPPLY, depends_on: SVC-RAIL-OPS, weight: 0.7}
+  - {from: INFO-RESUPPLY, depends_on: LOG-DB-01, weight: 0.8}
   # tasks, mission, units
   - {from: TASK-DEFEND-SECTOR, depends_on: INFO-COP, weight: 0.8}
   - {from: TASK-DEFEND-SECTOR, depends_on: INFO-BFT, weight: 0.5}

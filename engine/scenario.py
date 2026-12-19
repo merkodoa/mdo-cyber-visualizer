@@ -46,16 +46,27 @@ class Scenario:
         return max(times, default=0.0)
 
 
-def load_scenario(path: str | Path, start: dt.datetime | None = None) -> Scenario:
-    """Load a timeline file; alert timestamps are start + t (start defaults to now, UTC)."""
+def load_scenario(path: str | Path, start: dt.datetime | None = None,
+                  h_hour: dt.datetime | None = None) -> Scenario:
+    """Load a timeline file; alert timestamps are start + t.
+
+    The start is given directly, or follows from ``h_hour`` and the scenario's
+    ``starts_at_h_plus_min``; by default it is now (UTC).
+
+    An alert with ``every`` (and optionally ``until``, default: its own t) stands for a
+    sensor that repeats the report every ``every`` seconds from t to ``until``.
+    """
     path = Path(path)
     data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
     name = data.get("scenario", path.stem)
     if "topology" not in data:
         raise ScenarioError(f"{path.name}: missing 'topology'")
     topology = load_topology(path.parent / data["topology"])
+    offset = dt.timedelta(minutes=float(data.get("starts_at_h_plus_min", 0)))
+    if start is None and h_hour is not None:
+        start = h_hour + offset
     start = (start or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
-    h_hour = start - dt.timedelta(minutes=float(data.get("starts_at_h_plus_min", 0)))
+    h_hour = start - offset
     scenario = Scenario(name=name, topology=topology, start=start, h_hour=h_hour)
 
     # Alerts may be grouped by attack in the file; they are replayed sorted by t
@@ -65,12 +76,21 @@ def load_scenario(path: str | Path, start: dt.datetime | None = None) -> Scenari
         t = float(raw.pop("t", -1))
         if t < 0:
             raise ScenarioError(f"alert #{i}: 't' must be >= 0")
-        raw.setdefault("alert_id", f"{name}-{i:04d}")
-        raw.setdefault("timestamp", _iso_utc(start + dt.timedelta(seconds=t)))
-        alert = parse_alert(raw)
-        if alert.target_asset not in topology:
-            raise ScenarioError(f"alert {alert.alert_id}: unknown target_asset {alert.target_asset!r}")
-        scenario.alerts.append(TimedAlert(t, alert))
+        every, until = raw.pop("every", None), float(raw.pop("until", t))
+        if every is None:
+            times = [t]
+        elif float(every) <= 0 or until < t:
+            raise ScenarioError(f"alert #{i}: 'every' must be > 0 and 'until' >= t")
+        else:
+            times = [t + k * float(every) for k in range(int((until - t) / float(every) + 1e-9) + 1)]
+        for k, at in enumerate(times):
+            one = dict(raw)
+            one.setdefault("alert_id", f"{name}-{i:04d}" if every is None else f"{name}-{i:04d}-{k:03d}")
+            one.setdefault("timestamp", _iso_utc(start + dt.timedelta(seconds=at)))
+            alert = parse_alert(one)
+            if alert.target_asset not in topology:
+                raise ScenarioError(f"alert {alert.alert_id}: unknown target_asset {alert.target_asset!r}")
+            scenario.alerts.append(TimedAlert(at, alert))
     scenario.alerts.sort(key=lambda a: a.t)
 
     for i, raw in enumerate(data.get("expected", [])):

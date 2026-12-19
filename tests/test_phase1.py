@@ -81,7 +81,7 @@ def topo_data():
 
 def test_demo_topology_extended(topo_data):
     g = build_topology(topo_data)
-    assert g.number_of_nodes() == 16
+    assert g.number_of_nodes() == 17  # incl. LOG-DB-01 (phase 5)
     assert impacted_units(g, "GNSS-RX-1COY") == ["UNIT-1COY"]
 
 

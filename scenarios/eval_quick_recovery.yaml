@@ -1,0 +1,42 @@
+# Evaluation scenario 1 (synthetic): short attacks that are over before the capability is needed.
+#
+# Sensors report as they do in operation, i.e. repeatedly while the condition lasts
+# ("every" seconds from t to "until"): a network IDS raises a threshold alert every 2 s
+# during a flood, the SIEM correlates every 10 s, the EW sensor reports every 5 s.
+#
+# Story (H-hour 12:00, t=0 is 12:30):
+#   10-90   DDoS against the rail signalling SCADA. Restoration estimate 1 h (13:30) is
+#           before the resupply window (14:00): MF2 drops below its minimum but the
+#           commander sees that it will be back in time. SOC contains it at 95 and
+#           resolves it at 110, so the platoon is green again long before 14:00.
+#   120-150 short GNSS jamming burst (estimate 30 min); the jammer stops, the incident
+#           expires and PNT recovers without any SOC action.
+#   noise   low-impact exfiltration alerts that must not change any status
+#
+# Effects: DENIAL_OF_SERVICE (1 h), JAMMING (30 min), EXFILTRATION (no estimate).
+
+scenario: eval-quick-recovery
+topology: demo_topology.yaml
+starts_at_h_plus_min: 30
+
+alerts:
+  # --- DDoS on rail signalling ---
+  - {t: 10, every: 2, until: 90, source: nids, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 20, technique: "T0814"}
+  - {t: 15, every: 10, until: 85, source: siem, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.75, confidence: 0.9, ttl: 30, technique: "T0814"}
+  - {t: 95, source: soc, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 15, state: contained}
+  - {t: 110, source: soc, target_asset: RAIL-SCADA-01, effect: DENIAL_OF_SERVICE, severity: 0.8, confidence: 0.95, ttl: 15, state: resolved}
+
+  # --- short GNSS jamming burst ---
+  - {t: 120, every: 5, until: 150, source: ew-sensor, target_asset: GNSS-RX-1COY, effect: JAMMING, severity: 0.4, confidence: 0.9, ttl: 15, geo: {lat: 52.2350, lon: 21.0300, radius_m: 3000}}
+
+  # --- noise ---
+  - {t: 5, every: 15, until: 185, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.2, confidence: 0.5, ttl: 60, technique: "T1041"}
+
+expected:
+  # d computed with noisy-OR; exfiltration noise adds d=0.032 to the C2 link (0.2 x 0.2 x 0.8)
+  - {t: 5,   statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # baseline
+  - {t: 50,  statuses: {UNIT-1COY: green, UNIT-LOG-PLT: amber}}   # DDoS: d(LOG)=0.9*0.7*0.9*0.8=0.454
+  - {t: 100, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: amber}}   # contained, not yet resolved
+  - {t: 115, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # resolved at 110
+  - {t: 135, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # jamming: d(1COY)=0.208, only MF3 PNT below
+  - {t: 190, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # jamming expired at 165

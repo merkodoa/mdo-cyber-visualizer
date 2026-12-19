@@ -22,7 +22,8 @@ from engine.ingest import Ingestor
 from engine.propagation import FusionEngine, FusionState
 from engine.scenario import Scenario, load_scenario
 
-START = dt.datetime(2026, 12, 1, 13, 15, tzinfo=dt.timezone.utc)  # time of the thesis example
+H_HOUR = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.timezone.utc)  # H-hour of the thesis example
+START = H_HOUR + dt.timedelta(minutes=75)  # start of the reference scenario (13:15)
 
 
 def replay(sc: Scenario, cfg, times: Iterable[float]):
@@ -52,7 +53,8 @@ def _function_line(r: FunctionIndicators) -> str:
     if r.below:
         text += "TTMI " + (f"{r.ttmi.total_seconds() / 60:.0f} min" if r.ttmi is not None else "n/a")
     if r.restoration_at:
-        text += f"  restoration {r.restoration_at:%H:%M}{' (too late)' if r.late else ''}"
+        days = (r.restoration_at.date() - H_HOUR.date()).days
+        text += f"  restoration {r.restoration_at:%H:%M}{f' +{days}d' if days > 0 else ''}{' (too late)' if r.late else ' (in time)' if r.ttmi is not None else ''}"
     if r.observed_at:
         text += f"  as of {r.observed_at:%H:%M:%S}"
     return text
@@ -74,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", type=Path, default=DEFAULT_PATH)
     args = ap.parse_args(argv)
 
-    cfg, sc = load_config(args.config), load_scenario(args.timeline, start=START)
+    cfg, sc = load_config(args.config), load_scenario(args.timeline, h_hour=H_HOUR)
     expected = {c.t: c.statuses for c in sc.expected}
     times = [args.at] if args.at is not None else list(expected)
     checked = wrong = 0

@@ -1,0 +1,41 @@
+# Evaluation scenario 2 (synthetic): integrity attacks whose confidence grows over time.
+#
+# Integrity effects degrade in proportion to severity x confidence, so the picture
+# worsens as the evidence firms up; the icon changes from suspected (dashed) to
+# confirmed (solid) when the confidence reaches 0.8.
+#
+# Story (H-hour 12:00, t=0 is 13:15):
+#   10-150  GNSS spoofing of the 1 COY receivers. The receivers' integrity monitor reports
+#           every 2 s; until 60 s the detection is uncertain (confidence 0.5), afterwards
+#           confirmed (0.9). Estimate 1 h. The spoofer stops and the incident expires.
+#   40-170  manipulation of the resupply plan in the logistics management system, reported
+#           by the database audit every 5 s. Estimate 4 h (17:15), i.e. after the resupply
+#           window: the workaround (road convoy) is needed. Resolved by the SOC at 185.
+#   noise   low-impact exfiltration alerts
+#
+# Effects: SPOOFING (1 h), DATA_MANIPULATION (4 h), EXFILTRATION.
+
+scenario: eval-spoofing-data
+topology: demo_topology.yaml
+starts_at_h_plus_min: 75
+
+alerts:
+  # --- GNSS spoofing, uncertain at first ---
+  - {t: 10, every: 2, until: 58, source: gnss-monitor, target_asset: GNSS-RX-1COY, effect: SPOOFING, severity: 0.9, confidence: 0.5, ttl: 10, technique: "T0856", geo: {lat: 52.2380, lon: 21.0250, radius_m: 4000}}
+  - {t: 60, every: 2, until: 150, source: gnss-monitor, target_asset: GNSS-RX-1COY, effect: SPOOFING, severity: 0.9, confidence: 0.9, ttl: 10, technique: "T0856", geo: {lat: 52.2380, lon: 21.0250, radius_m: 4000}}
+
+  # --- manipulation of the resupply plan ---
+  - {t: 40, every: 5, until: 170, source: db-audit, target_asset: LOG-DB-01, effect: DATA_MANIPULATION, severity: 0.8, confidence: 0.9, ttl: 20, technique: "T1565.001"}
+  - {t: 175, source: soc, target_asset: LOG-DB-01, effect: DATA_MANIPULATION, severity: 0.8, confidence: 0.9, ttl: 15, state: contained}
+  - {t: 185, source: soc, target_asset: LOG-DB-01, effect: DATA_MANIPULATION, severity: 0.8, confidence: 0.9, ttl: 15, state: resolved}
+
+  # --- noise ---
+  - {t: 5, every: 15, until: 185, source: siem, target_asset: SATCOM-GS-01, effect: EXFILTRATION, severity: 0.2, confidence: 0.5, ttl: 60, technique: "T1041"}
+
+expected:
+  - {t: 5,   statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # baseline
+  - {t: 30,  statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # suspected spoofing d0=0.45: d(1COY)=0.229
+  - {t: 50,  statuses: {UNIT-1COY: green, UNIT-LOG-PLT: amber}}   # data manipulation d0=0.72: d(LOG)=0.518
+  - {t: 100, statuses: {UNIT-1COY: amber, UNIT-LOG-PLT: amber}}   # confirmed spoofing d0=0.81: d(1COY)=0.384
+  - {t: 165, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: amber}}   # spoofing expired at 160
+  - {t: 190, statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # data manipulation resolved at 185
