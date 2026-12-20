@@ -81,6 +81,7 @@ nodes:
       workaround: "map and compass, inertial navigation"
       decision_points:
         - {label: "company movement", start_min: 0}
+        - {label: "move to battle position", start_min: 180}
   - id: SVC-RAIL-OPS
     layer: service
     kind: logistics

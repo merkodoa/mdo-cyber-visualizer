@@ -34,6 +34,7 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 | `scenarios/` | Synthetic topology, the demo timeline and three evaluation timelines |
 | `engine/iconset.py` | Packs the iconset: `python -m engine.iconset` |
 | `engine/listen.py` | Test client: shows what one TLS user receives |
+| `engine/tls.py` | TLS key exchange groups, post-quantum X25519MLKEM768 (`PYTAK_TLS_GROUPS`) |
 | `iconset/` | Custom APP-6 style icons: 8 effects, confirmed (solid frame) and suspected (dashed) |
 | `tools/ots_setup.py` | Creates groups, users and certificates in OpenTAKServer |
 | `config/config.example.ini` | Connection settings template (copy to `config.ini`) |
@@ -44,7 +45,8 @@ Alert simulator -> Ingest -> Dependency engine (NetworkX) -> CoT translator (PyT
 ## Quick start (Windows, PowerShell)
 
 ```powershell
-py -m venv .venv
+py install 3.15                     # Python 3.15 ships OpenSSL 3.5 (post-quantum TLS)
+py -V:3.15 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item config\config.example.ini config\config.ini
 .\.venv\Scripts\python -m pytest -q

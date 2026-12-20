@@ -113,9 +113,13 @@ class Translator:
         """Incidents that at least degrade their own target; weaker ones are only logged."""
         return direct_degradation(i.effect, i.severity, i.confidence) >= self.cfg.threshold_amber - 1e-9
 
+    def _confirmed(self, i: Incident) -> bool:
+        """Incidents below this confidence get the dashed icon and are called suspected (FR9)."""
+        return i.confidence >= float(self.cfg.symbology["confirmed_confidence"]) - 1e-9
+
     def _cause(self, assets, incidents: list[Incident]) -> str:
-        texts = [f"{EFFECTS[i.effect].label} on {self.g.nodes[i.asset]['label']} ({i.asset})"
-                 for i in incidents if i.asset in assets]
+        texts = [f"{'' if self._confirmed(i) else 'suspected '}{EFFECTS[i.effect].label} on "
+                 f"{self.g.nodes[i.asset]['label']} ({i.asset})" for i in incidents if i.asset in assets]
         return f"Cause: {'; '.join(texts)}." if texts else ""
 
     def _need(self, r: FunctionIndicators, now: dt.datetime) -> str:
@@ -196,7 +200,7 @@ class Translator:
                 yield CotObject(proxy, "asset", "a-f-G-I", pos, label,
                                 f"Supports: {', '.join(self.g.nodes[u]['label'] for u in self._dependent_units(proxy))}.")
             row = stacked[proxy] = stacked.get(proxy, 0) + 1
-            confirmed = i.confidence >= float(self.cfg.symbology["confirmed_confidence"]) - 1e-9
+            confirmed = self._confirmed(i)
             icon = self.cfg.effect_icons[i.effect]
             phase = "Contained, not yet restored. " if i.state is AlertState.CONTAINED else ""
             technique = f" Technique {i.technique}." if i.technique else ""

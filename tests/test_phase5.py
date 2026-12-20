@@ -96,3 +96,93 @@ def test_spoofing_icon_becomes_confirmed():
         return next(o for o in picture("eval_spoofing_data.yaml", t).values() if o.kind == "incident"
                     and "SPOOFING" in o.uid.upper()).icon
     assert icon(30).endswith("_suspected.png") and not icon(100).endswith("_suspected.png")
+
+
+# --- post-quantum TLS -----------------------------------------------------
+
+import asyncio  # noqa: E402
+import ssl  # noqa: E402
+
+from engine.assess import START  # noqa: E402
+from engine.main import ConnectionConfigError, run  # noqa: E402
+from engine.simulator import ScenarioClock, ScenarioSimulator  # noqa: E402
+from engine.tls import configure  # noqa: E402
+from tests.test_phase3 import TIMELINE, FakeServer  # noqa: E402
+from tests.test_phase4 import pki, run_tls, tls_config  # noqa: E402,F401
+
+needs_pq = pytest.mark.skipif(not hasattr(ssl.SSLContext, "set_groups")
+                              or "X25519MLKEM768" not in ssl.create_default_context().get_groups(),
+                              reason="needs Python 3.15 with OpenSSL 3.5")
+
+
+@pytest.fixture
+def demo():
+    return load_scenario(TIMELINE, start=START)
+
+
+def connection(log: EventLog) -> dict:
+    return next(r for r in log.records if r["event"] == "connection" and r["state"] == "connected")
+
+
+@needs_pq
+def test_hybrid_key_exchange_by_default(pki, demo):
+    log = EventLog()
+    run_tls(pki, demo, log)
+    tls = connection(log)["tls"]
+    assert tls["version"] == "TLSv1.3" and tls["group"] == "X25519MLKEM768" and tls["post_quantum"] == "yes"
+
+
+@needs_pq
+def test_engine_refuses_a_server_without_post_quantum(pki, demo):
+    """With PYTAK_TLS_GROUPS = X25519MLKEM768 a classical-only server gets nothing."""
+    log, server = EventLog(), FakeServer()
+
+    async def go():
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_cert_chain(pki / "opentakserver.pem", pki / "opentakserver.key")
+        ctx.load_verify_locations(pki / "ca.pem")
+        ctx.set_groups("x25519:secp256r1")  # like OpenSSL 3.0
+        tls = await asyncio.start_server(server.handle, "127.0.0.1", 0, ssl=ctx)
+        clock = ScenarioClock(demo.start, 60)
+        await run(Pipeline(demo, CFG, log), ScenarioSimulator(demo, clock), clock,
+                  tls_config(pki, tls, PYTAK_TLS_GROUPS="X25519MLKEM768"), stop_at=150)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(asyncio.wait_for(go(), 3))
+    states = [r["state"] for r in log.records if r["event"] == "connection"]
+    assert states and set(states) == {"disconnected"} and not server.connections
+
+
+def test_unknown_group_stops_the_engine(pki, demo):
+    with pytest.raises(ConnectionConfigError):
+        run_tls(pki, demo, EventLog(), PYTAK_TLS_GROUPS="NO-SUCH-GROUP")
+
+
+def test_groups_need_tls_1_3():
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    configure(ctx, None)
+    assert ctx.minimum_version != ssl.TLSVersion.TLSv1_3
+    if hasattr(ctx, "set_groups"):
+        configure(ctx, "x25519")
+        assert ctx.minimum_version == ssl.TLSVersion.TLSv1_3
+
+
+def test_cause_of_a_suspected_incident_is_marked():
+    """A capability that rests on a low-confidence incident says so in the remarks."""
+    import datetime as dt
+    from engine.assess import H_HOUR
+    from engine.config import load_config
+    from engine.indicators import IndicatorEngine
+    from engine.model import EffectType, Incident
+    from engine.propagation import FusionEngine
+    from engine.topology import load_topology
+    from engine.translator import Translator
+
+    g, cfg = load_topology("scenarios/demo_topology.yaml"), load_config()
+    now = H_HOUR + dt.timedelta(minutes=75)
+    for confidence, expected in ((0.5, "Cause: suspected ACM"), (0.9, "Cause: ACM")):
+        i = Incident("SAT-KA-01", EffectType.ACM_MANIPULATION, 0.6, confidence, now, now, now + dt.timedelta(minutes=1))
+        state = FusionEngine(g, cfg).update([i], now)
+        objects = Translator(g, cfg, H_HOUR).translate(state, IndicatorEngine(g, H_HOUR, cfg.hysteresis).update(state))
+        assert expected in objects["MF1"].remarks

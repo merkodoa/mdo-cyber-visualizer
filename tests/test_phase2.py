@@ -232,9 +232,9 @@ def test_ttmi_only_below_minimum_and_order_by_urgency(demo):
         incident("SAT-KA-01", EffectType.ACM_MANIPULATION, 0.6),
         incident("GNSS-RX-1COY", EffectType.JAMMING, 0.8),
     ], START))
-    # MF4 is needed now, MF1 in 45 min, MF3 has no decision point left, MF2 is unaffected.
+    # MF4 is needed now, MF1 in 45 min, MF3 at 15:00 (H+3 h), MF2 is unaffected.
     assert [r.function.id for r in picture.functions] == ["MF4", "MF1", "MF3", "MF2"]
-    assert [r.ttmi for r in picture.functions] == [0 * MIN, 45 * MIN, None, None]
+    assert [r.ttmi for r in picture.functions] == [0 * MIN, 45 * MIN, 105 * MIN, None]
     assert picture["MF2"].restoration_at is None and not picture["MF2"].late
 
 

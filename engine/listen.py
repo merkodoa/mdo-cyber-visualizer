@@ -24,9 +24,12 @@ async def listen(config, callsign: str, seconds: float, show=print) -> dict[str,
     """Number of received events per uid; an object is shown when it appears and when its text changes."""
     import pytak
 
+    from engine import tls
+    tls.install()
     seen: dict[str, int] = {}
     shown: dict[str, str] = {}
     reader, writer = await pytak.protocol_factory(config)
+    show(f"[+] connected ({tls.describe(tls.negotiated(writer))})")
     try:
         async with asyncio.timeout(seconds or None):
             writer.write(ET.tostring(presence_event(f"MDO-TEST-{callsign}", callsign, 52.245, 21.06, utc_now(), 60,

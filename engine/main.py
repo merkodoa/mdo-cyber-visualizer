@@ -34,6 +34,7 @@ from engine.ingest import Ingestor, IngestResult
 from engine.propagation import FusionEngine
 from engine.scenario import Scenario, load_scenario
 from engine.simulator import AlertSource, ScenarioClock, ScenarioSimulator
+from engine.tls import describe as describe_tls
 from engine.translator import CotObject, Translator
 
 ENGINE_UID, ENGINE_CALLSIGN = "MDO-ENGINE", "MDO ENGINE"
@@ -179,6 +180,8 @@ class TakLink:
     async def run(self) -> None:
         import pytak
 
+        from engine import tls
+        tls.install()
         delay = 1.0
         while True:
             writer = None
@@ -190,7 +193,7 @@ class TakLink:
                 await self._write(writer, self._presence())
                 await self._accepted(reader)
                 delay, self.connected = 1.0, True
-                self._note("connected")
+                self._note("connected", tls=tls.negotiated(writer))
                 self.ready.set()
                 self._on_connect()
                 await self._serve(reader, writer)
@@ -260,7 +263,7 @@ class TakLink:
     def _note(self, state: str, **fields) -> None:
         self.log.write("connection", state=state, **fields)
         if state != self._last_note:  # repeated failures are only logged
-            print("[+] connected" if state == "connected" else
+            print(f"[+] connected ({describe_tls(fields.get('tls'))})" if state == "connected" else
                   f"[!] no connection to {self.config['COT_URL']} ({fields.get('error')}), retrying", flush=True)
         self._last_note = state
 
