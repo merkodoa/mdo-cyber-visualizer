@@ -46,11 +46,8 @@ kończy pracę z komunikatem, a nie przechodzi na połączenie bez weryfikacji.
 
 ## 5. Sprawdzenie FR17
 
-W `config/engine.yaml` ustaw `domain_callsigns: {logistics: [LOG-1]}`. W drugim oknie uruchom klienta testowego:
-
-```powershell
-.\.venv\Scripts\python -m engine.listen logistics --callsign LOG-1
-```
+W `config/engine.yaml` ustaw `domain_callsigns: {logistics: [LOG-1]}`. Połącz drugiego klienta TAK z certyfikatem
+`logistics` i callsignem `LOG-1`, po czym uruchom scenariusz.
 
 Powinien pokazać tylko `MF2.logistics`, bez jednostek, incydentów i przyczyny technicznej.
 

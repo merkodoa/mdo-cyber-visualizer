@@ -32,3 +32,12 @@ Literature/
 # Thesis drafts and test screenshots (kept locally)
 docs/thesis/
 docs/screeny/
+
+# Tests and measurement tools (kept locally)
+tests/
+requirements-dev.txt
+tools/chapter5.py
+engine/evaluate.py
+engine/verify_cot.py
+engine/listen.py
+docs/WERYFIKACJA_COT_WINTAK.md
