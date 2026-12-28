@@ -9,6 +9,8 @@
 # severity = TSAS_t for tasks, cvss = max CVSS of the asset for VBS_a).
 # mission_function: set by the commander during planning; decision points are
 # in minutes after H-hour (12:00 in the thesis, Table mission-functions).
+# alternatives: means available to the commander; engine/recommend.py decides
+# which of them helps under the current attacks.
 
 scenario:
   name: demo-satcom-logistics
@@ -55,6 +57,11 @@ nodes:
     label: "Logistics management system"
     cvss: 8.8                      # web application with write access to the resupply plan
     geo: {lat: 52.1930, lon: 20.9550}
+  - id: HF-NET-1COY                # used only by alternatives, no function depends on it
+    layer: equipment
+    kind: hf_radio
+    label: "HF radio net 1 COY"
+    geo: {lat: 52.2297, lon: 21.0122}
 
   # --- Service layer ---
   - id: SVC-C2-LINK
@@ -66,7 +73,6 @@ nodes:
       name: C2 LINK
       min_capability: 0.6
       domain: land
-      workaround: "HF radio for voice and short reports"
       decision_points:
         - {label: "coordination of resupply", start_min: 120}
   - id: SVC-PNT
@@ -78,7 +84,6 @@ nodes:
       name: PNT
       min_capability: 0.8
       domain: space
-      workaround: "map and compass, inertial navigation"
       decision_points:
         - {label: "company movement", start_min: 0}
         - {label: "move to battle position", start_min: 180}
@@ -101,7 +106,6 @@ nodes:
       name: BFT
       min_capability: 0.5
       domain: land
-      workaround: "position reports by voice"
       continuous: true
   - id: INFO-RESUPPLY
     layer: information
@@ -122,7 +126,6 @@ nodes:
       name: RESUPPLY
       min_capability: 0.7
       domain: logistics
-      workaround: "road convoy"
       decision_points:
         - {label: "resupply window", start_min: 120, end_min: 180}
 
@@ -166,3 +169,57 @@ edges:
   - {from: MSN-HOLD-LINE, depends_on: TASK-RESUPPLY, weight: 0.6}
   - {from: UNIT-1COY, depends_on: TASK-DEFEND-SECTOR, weight: 1.0}
   - {from: UNIT-LOG-PLT, depends_on: TASK-RESUPPLY, weight: 1.0}
+
+# Shares, preparation times and weights are synthetic planning values.
+alternatives:
+  # C2 data link (MF1)
+  - id: ALT-VSAT
+    label: "spare VSAT terminal"
+    provides: {MF1: 0.9}
+    ready_min: 20
+    depends_on: [{node: SAT-KA-01, weight: 1.0}, {node: SATCOM-GS-01, weight: 0.8}]   # same satellite
+  - id: ALT-HF
+    label: "HF radio for voice and short reports"
+    provides: {MF1: 0.65}
+    ready_min: 10
+    depends_on: [{node: HF-NET-1COY, weight: 1.0}]
+  - id: ALT-LIAISON
+    label: "liaison officer"
+    provides: {MF1: 0.4}
+    ready_min: 25
+  # Resupply (MF2)
+  - id: ALT-ROAD
+    label: "road convoy"
+    provides: {MF2: 0.8}
+    ready_min: 40
+    depends_on: [{node: LOG-DB-01, weight: 0.1}]     # loading lists can be kept on paper
+  - id: ALT-AIR
+    label: "helicopter delivery"
+    provides: {MF2: 0.75}
+    ready_min: 60
+    depends_on: [{node: SVC-PNT, weight: 0.4}]
+  - id: ALT-RAIL-MANUAL
+    label: "manual train dispatching"
+    provides: {MF2: 0.85}
+    ready_min: 30
+    depends_on: [{node: RAIL-SCADA-01, weight: 0.3}, {node: LOG-DB-01, weight: 0.5}]
+  # Positioning, navigation and timing (MF3)
+  - id: ALT-GNSS
+    label: "spare GNSS receivers"
+    provides: {MF3: 0.95}
+    ready_min: 5
+    depends_on: [{node: GNSS-RX-1COY, weight: 1.0}]  # same place, so the same jamming or spoofing
+  - id: ALT-INS
+    label: "inertial navigation"
+    provides: {MF3: 0.85}
+    ready_min: 15
+  - id: ALT-MAP
+    label: "map and compass"
+    provides: {MF3: 0.5}
+    ready_min: 0
+  # Blue force tracking (MF4)
+  - id: ALT-VOICE-BFT
+    label: "position reports by HF voice"
+    provides: {MF4: 0.6}
+    ready_min: 5
+    depends_on: [{node: HF-NET-1COY, weight: 1.0}, {node: SVC-PNT, weight: 0.3}]

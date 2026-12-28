@@ -32,6 +32,7 @@ from engine.hello_cot import DEFAULT_CONFIG as CONNECTION_CONFIG, load_config as
 from engine.indicators import IndicatorEngine
 from engine.ingest import Ingestor, IngestResult
 from engine.propagation import FusionEngine
+from engine.recommend import Recommendation, Recommender
 from engine.scenario import Scenario, load_scenario
 from engine.simulator import AlertSource, ScenarioClock, ScenarioSimulator
 from engine.tls import describe as describe_tls
@@ -63,7 +64,9 @@ class Pipeline:
         self.ingestor = Ingestor(sc.topology, cfg)
         self.fusion = FusionEngine(sc.topology, cfg)
         self.indicators = IndicatorEngine(sc.topology, sc.h_hour, cfg.hysteresis)
+        self.recommender = Recommender(sc.topology, sc.h_hour)
         self.translator = Translator(sc.topology, cfg, sc.h_hour, tz)
+        self.advice: dict[str, Recommendation] = {}
         self.objects: dict[str, CotObject] = {}
         self.next_expiry: dt.datetime | None = None
         self._dirty = True
@@ -98,7 +101,21 @@ class Pipeline:
                            capability=round(r.capability, 4), mfcr=round(picture.mfcr, 4),
                            ttmi_s=r.ttmi.total_seconds() if r.ttmi is not None else None)
 
-        previous, self.objects = self.objects, self.translator.translate(state, picture)
+        old_advice, self.advice = self.advice, self.recommender.recommend(state, picture)
+        changed_advice = []
+        for function_id, rec in self.advice.items():
+            old = old_advice.get(function_id)
+            best = rec.best.alternative.id if rec.best else None
+            if old is not None and best == (old.best.alternative.id if old.best else None):
+                continue
+            if old is not None:
+                changed_advice.append(function_id)
+            self.log.write("recommendation", now, function=function_id, alternative=best,
+                           verdict=rec.best.verdict.value if rec.best else None,
+                           capability=round(rec.best.capability, 4) if rec.best else None,
+                           rejected={o.alternative.id: o.verdict.value for o in rec.others})
+
+        previous, self.objects = self.objects, self.translator.translate(state, picture, self.advice)
         wall, messages = utc_now(), []
         for uid in previous.keys() - self.objects.keys():
             messages.append(Message(uid, previous[uid].kind, "delete",
@@ -108,7 +125,7 @@ class Pipeline:
             if changed or full:
                 messages.append(Message(uid, o.kind, "change" if changed else "heartbeat",
                                         o.to_xml(wall, self.cfg.stale_s), ingested if changed else None))
-        text = self.translator.notification(state, picture)
+        text = self.translator.notification(state, picture, self.advice, changed_advice)
         if text:
             event = chat_event(ENGINE_UID, ENGINE_CALLSIGN, text, wall)
             messages.append(Message(event.get("uid"), "chat", "chat", ET.tostring(event, encoding="utf-8"),

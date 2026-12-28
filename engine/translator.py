@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 import xml.etree.ElementTree as ET
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 import networkx as nx
@@ -21,6 +22,7 @@ from engine.iconset import ICON_TYPE, iconset_path, suspected
 from engine.indicators import FunctionIndicators, MissionPicture
 from engine.model import AlertState, Incident, Layer, Status
 from engine.propagation import FusionState
+from engine.recommend import Option, Recommendation, Verdict
 
 Position = tuple[float, float]
 
@@ -150,15 +152,57 @@ class Translator:
             when = " (after it is needed)" if r.late else " (before it is needed)"
         return f"Restoration est. {self._time(r.restoration_at)}{when}."
 
+    def _advice(self, rec: Recommendation | None) -> str:
+        """The recommended alternative with what the commander needs to order it."""
+        if rec is None:
+            return ""
+        o = rec.best
+        if o is None:
+            late = next((x for x in rec.others if x.verdict is Verdict.LATE), None)
+            return "No alternative is ready in time." if late else "No usable alternative."
+        when = f", start by {self._time(o.start_by)}" if o.start_by else ""
+        if o.verdict is Verdict.DELAYED:
+            when = f", at {self._time(o.ready_at)}, after the window opens"
+        text = f"{o.alternative.label} ({percent(o.capability)}%, ready in {o.alternative.ready_min:g} min{when})."
+        if o.verdict is Verdict.PARTIAL:
+            return f"No alternative reaches the minimum; best partial: {text}"
+        return f"{'If not restored in time' if rec.fallback else 'Recommended'}: {text}"
+
+    def _advice_short(self, rec: Recommendation | None) -> str:
+        if rec is None:
+            return ""
+        if rec.best is None:
+            return "no usable alternative"
+        kind = ("partial alternative" if rec.best.verdict is Verdict.PARTIAL
+                else "reserve" if rec.fallback else "recommended")
+        return f"{kind}: {rec.best.alternative.label}"
+
+    def _rejected(self, rec: Recommendation | None) -> str:
+        """Alternatives that do not help now, with the reason (contains technical causes)."""
+        def reason(o: Option) -> str:
+            if o.verdict is Verdict.LATE:
+                return f"ready only at {self._time(o.ready_at)}"
+            if o.verdict is Verdict.AFFECTED or (o.verdict is Verdict.PARTIAL and o.causes):
+                return (f"{percent(o.capability)}%, affected by the attack on "
+                        f"{', '.join(self.g.nodes[c]['label'] for c in o.causes)}")
+            return f"{percent(o.capability)}% only"
+
+        rejected = [o for o in rec.others if o.verdict not in (Verdict.ADEQUATE, Verdict.DELAYED)] if rec else []
+        return (f"Rejected: {'; '.join(f'{o.alternative.label} ({reason(o)})' for o in rejected)}."
+                if rejected else "")
+
     # --- objects -----------------------------------------------------------
 
-    def translate(self, state: FusionState, picture: MissionPicture) -> dict[str, CotObject]:
+    def translate(self, state: FusionState, picture: MissionPicture,
+                  advice: Mapping[str, Recommendation] | None = None) -> dict[str, CotObject]:
+        advice = advice or {}
         shown = [i for i in state.incidents if self._displayed(i)]
-        objects = [*self._unit_objects(state, picture, shown), *self._incident_objects(state, shown),
-                   *self._function_objects(state, picture, shown)]
+        objects = [*self._unit_objects(state, picture, shown, advice), *self._incident_objects(state, shown),
+                   *self._function_objects(state, picture, shown, advice)]
         return {o.uid: o for o in objects}
 
-    def _unit_objects(self, state: FusionState, picture: MissionPicture, shown: list[Incident]):
+    def _unit_objects(self, state: FusionState, picture: MissionPicture, shown: list[Incident],
+                      advice: Mapping[str, Recommendation]):
         ring = self.cfg.symbology["status_ring"]
         for u in self.units:
             attrs, status, causes = self.g.nodes[u], state.statuses[u], state.causes[u]
@@ -167,9 +211,10 @@ class Translator:
             if seen:
                 self._observed[u] = max([*seen, self._observed.get(u, seen[0])])
             below = [r for r in picture.functions if r.below and r.function.node_id in self._upstream[u]]
-            parts = [f"{r.function.name} ({r.function.id}) {percent(r.capability)}% "
-                     f"(min. {percent(r.function.min_capability)}%). {self._need(r, state.at)} {self._restoration(r)}"
-                     .rstrip() for r in below]
+            parts = [" ".join(p for p in (
+                f"{r.function.name} ({r.function.id}) {percent(r.capability)}% "
+                f"(min. {percent(r.function.min_capability)}%).", self._need(r, state.at), self._restoration(r),
+                self._advice(advice.get(r.function.id))) if p) for r in below]
             parts = parts or ["All supporting mission functions are at or above their minimum."]
             parts += [self._as_of(self._observed.get(u)), self._cause(causes, shown)]
             yield CotObject(u, "unit", attrs["cot_type"], pos, attrs["label"],
@@ -223,7 +268,8 @@ class Translator:
     def _dependent_units(self, node: str) -> list[str]:
         return [u for u in self.units if node in self._upstream[u]]
 
-    def _function_objects(self, state: FusionState, picture: MissionPicture, shown: list[Incident]):
+    def _function_objects(self, state: FusionState, picture: MissionPicture, shown: list[Incident],
+                          advice: Mapping[str, Recommendation]):
         lat, lon = self.hq[0], self.hq[1] + COLUMN_DEG
         observed = [r.observed_at for r in picture.functions if r.observed_at]
         if picture.functions:
@@ -237,34 +283,38 @@ class Translator:
             label = f"{f.id} {f.name} {percent(r.capability)}/{percent(f.min_capability)}%"
             if r.ttmi is not None:
                 label += f" TTMI {self._minutes(r)}m" + ("!" if r.late else "")
-            workaround = f"Workaround: {f.workaround}." if f.workaround and r.below else ""
+            rec = advice.get(f.id)
             as_of = self._as_of(r.observed_at)
             yield CotObject(f.id, "function", ICON_TYPE, pos, label, " ".join(p for p in (
                 f"{self.g.nodes[f.node_id]['label']}. Capability {percent(r.capability)}% "
                 f"(min. {percent(f.min_capability)}%).",
-                self._need(r, state.at), self._restoration(r), workaround, as_of,
-                self._cause(r.causes, shown)) if p), icon="mission_function.png")
+                self._need(r, state.at), self._restoration(r), self._advice(rec), as_of,
+                self._cause(r.causes, shown), self._rejected(rec)) if p), icon="mission_function.png")
             # FR17: the responsible domain sees only its own capability, without the technical cause.
             receivers = self.cfg.domain_callsigns.get(f.domain, ())
             if receivers:
                 yield CotObject(f"{f.id}.{f.domain}", "domain", ICON_TYPE, pos,
                                 f"{f.name} {'DEGRADED' if r.below else 'AVAILABLE'}",
-                                " ".join(p for p in (self._need(r, state.at), self._restoration(r), workaround, as_of)
-                                         if p), icon="mission_function.png", dest=receivers)
+                                " ".join(p for p in (self._need(r, state.at), self._restoration(r), self._advice(rec),
+                                                     as_of) if p), icon="mission_function.png", dest=receivers)
 
     # --- notification ------------------------------------------------------
 
-    def notification(self, state: FusionState, picture: MissionPicture) -> str | None:
+    def notification(self, state: FusionState, picture: MissionPicture,
+                     advice: Mapping[str, Recommendation] | None = None,
+                     changed: Collection[str] = ()) -> str | None:
         """GeoChat text for a significant change, or None.
 
         Significant: a mission function crossed its minimum, or a unit that supports one
-        of the N most critical affected tasks got worse. Other changes update the map only.
+        of the N most critical affected tasks got worse, or the recommended alternative of a
+        function is no longer the best one (``changed``). Other changes update the map only.
         """
+        advice = advice or {}
         n = self.cfg.priority_notify_top
         top_tasks = {p.task for p in state.priorities[:n]}
         worse = [c for c in state.changes if c.node_id in self._upstream and c.new.rank > c.old.rank
                  and top_tasks & self._upstream[c.node_id]]
-        if n < 1 or not (picture.crossed or worse):
+        if n < 1 or not (picture.crossed or worse or changed):
             return None
         parts = [f"{self.g.nodes[c.node_id]['label']} {STATUS_TEXT[c.new].lower()}" for c in worse]
         below = [r for r in picture.functions if r.below]
@@ -272,11 +322,14 @@ class Translator:
             parts.append("All mission functions at or above threshold")
         else:
             parts.append(f"{len(below)} of {len(picture.functions)} mission functions below threshold")
-            crossed = [r for r in below if r.function.id in picture.crossed]
+            crossed = [r for r in below if r.function.id in picture.crossed or r.function.id in changed]
             for r in crossed + [r for r in below[:n] if r not in crossed]:
                 text = f"{r.function.id} {r.function.name}: "
                 text += f"impact {self._impact(r)}" if r.ttmi is not None else "no further decision point"
                 if r.restoration_at:
                     text += f", restoration est. {self._time(r.restoration_at)}"
+                short = self._advice_short(advice.get(r.function.id))
+                if short:
+                    text += f", {'now ' if r.function.id in changed else ''}{short}"
                 parts.append(text)
         return "; ".join(parts)

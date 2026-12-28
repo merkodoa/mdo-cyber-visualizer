@@ -4,7 +4,7 @@
 #   10-     wiper malware on the 1 COY VSAT terminal (cf. AcidRain, Viasat 2022). The
 #           terminal's NMS reports it unreachable every 5 s until the end. A wiper destroys
 #           the device (degradation 1) and the estimate is 24 h: the C2 link is gone for the
-#           rest of the operation and only the workaround (HF radio) remains.
+#           rest of the operation. The satellite itself works, so a spare terminal helps.
 #   60-120  command injection into the rail signalling SCADA, reported by the ICS IDS every
 #           2 s. Estimate 4 h. Contained at 130, resolved at 150.
 #   noise   low-impact exfiltration alerts

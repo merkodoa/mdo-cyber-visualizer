@@ -13,9 +13,15 @@ Node attributes (see scenarios/demo_topology.yaml):
   cvss      max CVSS score in [0, 10] - equipment only, used for VBS_a (optional)
   (scenario.hq {lat, lon}, optional, is the position of the mission-function view)
   mission_function  marks a service, information or task node as a mission function:
-            {id, name, min_capability, domain, workaround (optional)} and either
+            {id, name, min_capability, domain} and either
             continuous: true or decision_points: [{label, start_min, end_min}],
             in minutes after H-hour (end_min defaults to start_min)
+
+``alternatives`` lists means that can replace mission functions:
+  id, label  required
+  provides   {mission function id: share of the function in (0, 1]}
+  ready_min  preparation time in minutes (>= 0)
+  depends_on [{node, weight}] - graph nodes whose degradation weakens the alternative (optional)
 """
 
 from __future__ import annotations
@@ -26,7 +32,7 @@ from typing import Any
 import networkx as nx
 import yaml
 
-from engine.model import DecisionPoint, Layer, MissionFunction
+from engine.model import Alternative, DecisionPoint, Layer, MissionFunction
 
 VALID_LAYERS = {layer.value for layer in Layer}
 GEO_ALLOWED = {Layer.UNIT.value, Layer.EQUIPMENT.value}
@@ -50,7 +56,7 @@ def _parse_function(node_id: str, layer: str, raw: Any) -> MissionFunction:
         raise TopologyError(f"{where} is only valid for service, information and task nodes")
     if not isinstance(raw, dict):
         raise TopologyError(f"{where} must be a mapping")
-    unknown = set(raw) - {"id", "name", "min_capability", "domain", "workaround", "continuous", "decision_points"}
+    unknown = set(raw) - {"id", "name", "min_capability", "domain", "continuous", "decision_points"}
     if unknown:
         raise TopologyError(f"{where}: unknown fields {sorted(unknown)}")
     for key in ("id", "name", "min_capability", "domain"):
@@ -75,8 +81,49 @@ def _parse_function(node_id: str, layer: str, raw: Any) -> MissionFunction:
     return MissionFunction(
         id=raw["id"], name=raw["name"], node_id=node_id, min_capability=c_min, domain=raw["domain"],
         decision_points=tuple(sorted(points, key=lambda p: p.start_min)),
-        continuous=continuous, workaround=raw.get("workaround"),
+        continuous=continuous,
     )
+
+
+def _parse_alternatives(g: nx.DiGraph, raw: Any) -> tuple[Alternative, ...]:
+    functions = {f.id: f for f in mission_functions(g)}
+    found: dict[str, Alternative] = {}
+    for entry in raw or []:
+        if not isinstance(entry, dict) or not entry.get("id") or not entry.get("label"):
+            raise TopologyError(f"alternative without id or label: {entry}")
+        where = f"alternative {entry['id']}"
+        unknown = set(entry) - {"id", "label", "provides", "ready_min", "depends_on"}
+        if unknown:
+            raise TopologyError(f"{where}: unknown fields {sorted(unknown)}")
+        if entry["id"] in found:
+            raise TopologyError(f"duplicate alternative id {entry['id']!r}")
+        if not isinstance(entry.get("provides"), dict) or not entry["provides"]:
+            raise TopologyError(f"{where}: provides must map mission functions to their share")
+        provides = {f: float(share) for f, share in entry["provides"].items()}
+        for f, share in provides.items():
+            if f not in functions:
+                raise TopologyError(f"{where}: unknown mission function {f!r}")
+            if not 0.0 < share <= 1.0:
+                raise TopologyError(f"{where}: share {share} of {f} outside (0, 1]")
+        if "ready_min" not in entry or float(entry["ready_min"]) < 0:
+            raise TopologyError(f"{where}: ready_min must be given and >= 0")
+
+        depends_on: dict[str, float] = {}
+        for d in entry.get("depends_on") or []:
+            node, weight = d.get("node"), float(d.get("weight", 1.0))
+            if node not in g:
+                raise TopologyError(f"{where}: depends on unknown node {node!r}")
+            if node in depends_on:
+                raise TopologyError(f"{where}: duplicate dependency {node}")
+            if not 0.0 <= weight <= 1.0:
+                raise TopologyError(f"{where}: weight {weight} outside [0, 1]")
+            for f in provides:
+                if node == functions[f].node_id or node in nx.descendants(g, functions[f].node_id):
+                    raise TopologyError(f"{where}: depends on {node}, which relies on {f} that it should replace")
+            depends_on[node] = weight
+        found[entry["id"]] = Alternative(entry["id"], entry["label"], provides, float(entry["ready_min"]),
+                                         tuple(depends_on.items()))
+    return tuple(found.values())
 
 
 def _validate_node(node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -153,6 +200,7 @@ def build_topology(data: dict[str, Any], name: str = "topology") -> nx.DiGraph:
 
     if not nx.is_directed_acyclic_graph(g):
         raise TopologyError(f"dependency cycle detected: {nx.find_cycle(g)}")
+    g.graph["alternatives"] = _parse_alternatives(g, data.get("alternatives"))
     return g
 
 

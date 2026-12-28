@@ -17,6 +17,7 @@ import networkx as nx
 from engine.config import DEFAULT_PATH, load_config
 from engine.model import Layer
 from engine.scenario import load_scenario
+from engine.topology import mission_functions
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,8 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     layers = Counter(data["layer"] for _, data in g.nodes(data=True))
     effects = Counter(a.alert.effect.value for a in sc.alerts)
     units = [n for n, d in g.nodes(data=True) if d["layer"] == Layer.UNIT.value]
+    alternatives = g.graph["alternatives"]
+    supporting = {n for a in alternatives for n, _ in a.depends_on}
+    uncovered = [f.id for f in mission_functions(g) if not any(f.id in a.provides for a in alternatives)]
     unreachable = [n for n, d in g.nodes(data=True)
-                   if d["layer"] == Layer.EQUIPMENT.value
+                   if d["layer"] == Layer.EQUIPMENT.value and n not in supporting
                    and not any(g.nodes[x]["layer"] == Layer.UNIT.value for x in nx.descendants(g, n))]
 
     print(f"[+] scenario   : {sc.name}")
@@ -45,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     for layer in Layer:
         print(f"      {layer.value:<12} {layers.get(layer.value, 0)}")
     print(f"[+] units      : {', '.join(units)}")
+    print(f"[+] alternatives: {len(alternatives)}")
     print(f"[+] alerts     : {len(sc.alerts)} over {sc.duration:.0f} s")
     for effect, n in effects.most_common():
         print(f"      {effect:<20} {n}")
@@ -53,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
           f"hysteresis={cfg.hysteresis}, heartbeat={cfg.heartbeat_s:.0f}s, stale={cfg.stale_s:.0f}s")
     if unreachable:
         print(f"[!] equipment with no dependent unit (never visible to the commander): {', '.join(unreachable)}")
+    if uncovered:
+        print(f"[!] mission functions without any alternative: {', '.join(uncovered)}")
     print("[+] OK")
     return 0
 

@@ -10,7 +10,7 @@
 #           confirmed (0.9). Estimate 1 h. The spoofer stops and the incident expires.
 #   40-170  manipulation of the resupply plan in the logistics management system, reported
 #           by the database audit every 5 s. Estimate 4 h (17:15), i.e. after the resupply
-#           window: the workaround (road convoy) is needed. Resolved by the SOC at 185.
+#           window: the alternative (road convoy) is needed. Resolved by the SOC at 185.
 #   noise   low-impact exfiltration alerts
 #
 # Effects: SPOOFING (1 h), DATA_MANIPULATION (4 h), EXFILTRATION.

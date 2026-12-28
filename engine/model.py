@@ -120,7 +120,17 @@ class MissionFunction:
     domain: str  # responsible domain (FR17)
     decision_points: tuple[DecisionPoint, ...] = ()
     continuous: bool = False  # needed all the time, so the impact is immediate
-    workaround: str | None = None
+
+
+@dataclass(frozen=True)
+class Alternative:
+    """Means that can replace mission functions, listed during planning (see engine/recommend.py)."""
+
+    id: str
+    label: str
+    provides: dict[str, float]  # mission function id -> share of the function in (0, 1] when intact
+    ready_min: float  # preparation time from the order, in minutes
+    depends_on: tuple[tuple[str, float], ...] = ()  # (graph node, weight), as in the dependency graph
 
 
 @dataclass(frozen=True)

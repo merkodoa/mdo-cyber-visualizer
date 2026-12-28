@@ -1,0 +1,23 @@
+# Demonstration of the recommendation engine (synthetic) for demo_topology.yaml.
+#
+# The same mission function (MF1, C2 data link) is attacked in three steps, and the
+# recommended alternative changes with the attack, not with the function:
+#   10-  wiper on the 1 COY VSAT terminal: the satellite works -> spare VSAT terminal
+#   40-  ACM manipulation of the satellite: the spare terminal is useless -> HF radio
+#   70-  jamming of the HF net: no alternative reaches the minimum -> liaison officer (partial)
+# Not an evaluation scenario: alerts are placed by hand, so it is not used for R (NFR3).
+
+scenario: demo-alternatives
+topology: demo_topology.yaml
+starts_at_h_plus_min: 75
+
+alerts:
+  - {t: 10, every: 10, until: 100, source: vsat-nms, target_asset: VSAT-1COY, effect: MALWARE_WIPER, severity: 1.0, confidence: 0.95, ttl: 30, technique: "T0809"}
+  - {t: 40, every: 10, until: 100, source: satcom-nms, target_asset: SAT-KA-01, effect: ACM_MANIPULATION, severity: 0.6, confidence: 0.9, ttl: 30, technique: "EX-0016"}
+  - {t: 70, every: 10, until: 100, source: ew-sensor, target_asset: HF-NET-1COY, effect: JAMMING, severity: 0.8, confidence: 0.9, ttl: 30}
+
+expected:
+  - {t: 5,   statuses: {UNIT-1COY: green, UNIT-LOG-PLT: green}}   # baseline
+  - {t: 30,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # C2 link 1: d(1COY)=1-0.2*0.65=0.870
+  - {t: 60,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # C2 link already lost
+  - {t: 90,  statuses: {UNIT-1COY: red,   UNIT-LOG-PLT: green}}   # the HF net supports only alternatives

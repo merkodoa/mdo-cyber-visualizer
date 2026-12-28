@@ -1,6 +1,6 @@
 """Cursor on Target (CoT) event builders, independent of PyTAK.
 
-The XML structures below were checked in WinTAK-CIV (engine/verify_cot.py).
+The XML structures below were checked in WinTAK-CIV.
 """
 
 from __future__ import annotations

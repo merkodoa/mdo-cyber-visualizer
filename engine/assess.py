@@ -20,6 +20,7 @@ from engine.config import DEFAULT_PATH, load_config
 from engine.indicators import FunctionIndicators, IndicatorEngine, MissionPicture
 from engine.ingest import Ingestor
 from engine.propagation import FusionEngine, FusionState
+from engine.recommend import Recommendation, Recommender
 from engine.scenario import Scenario, load_scenario
 
 H_HOUR = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.timezone.utc)  # H-hour of the thesis example
@@ -60,11 +61,19 @@ def _function_line(r: FunctionIndicators) -> str:
     return text
 
 
-def print_picture(t: float, state: FusionState, picture: MissionPicture) -> None:
+def _advice_line(rec: Recommendation) -> str:
+    def show(o) -> str:
+        return f"{o.alternative.id} {o.capability:.0%} {o.verdict.value}"
+    return f"  -> {show(rec.best) if rec.best else 'none'}" + "".join(f" | {show(o)}" for o in rec.others)
+
+
+def print_picture(t: float, state: FusionState, picture: MissionPicture, advice: dict[str, Recommendation]) -> None:
     print(f"\n=== t={t:g} s  ({state.at:%H:%M:%S})  MFCR {picture.met}/{len(picture.functions)}")
     print("  " + "  ".join(f"{n}={s.value}({state.degradation[n]:.3f})" for n, s in sorted(state.statuses.items())))
     for r in picture.functions:
         print("  " + _function_line(r))
+        if r.function.id in advice:
+            print("      " + _advice_line(advice[r.function.id]))
     for p in state.priorities:
         print(f"  priority {p.score:.2f}  {p.task} <- {p.asset}")
 
@@ -79,9 +88,10 @@ def main(argv: list[str] | None = None) -> int:
     cfg, sc = load_config(args.config), load_scenario(args.timeline, h_hour=H_HOUR)
     expected = {c.t: c.statuses for c in sc.expected}
     times = [args.at] if args.at is not None else list(expected)
+    recommender = Recommender(sc.topology, sc.h_hour)
     checked = wrong = 0
     for t, state, picture in replay(sc, cfg, times):
-        print_picture(t, state, picture)
+        print_picture(t, state, picture, recommender.recommend(state, picture))
         for unit, want in expected.get(t, {}).items():
             checked += 1
             if state.statuses[unit] is not want:
